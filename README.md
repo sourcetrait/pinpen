@@ -2,13 +2,13 @@ Pin Pen
 ================================================================================
 [![License Badge]][License]
 
-Third-party projects pinned to a specific common and built for major operating
+Third-party projects pinned to a specific version and built for major operating
 systems and architectures.
 
 Each git submodule is located in `./pin` by name and any corresponding relevant
 upstreamable patches exist in `./patch` by name and patch name.
 
-A `.ver` file sits beside each pin directory indicated the version that it is
+A `.ver` file sits beside each pin directory indicating the version that it is
 pinned to.
 
 Shipped via OptZst.
