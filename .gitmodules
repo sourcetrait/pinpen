@@ -1,6 +1,3 @@
-[submodule "qemu/now"]
-	path = qemu/now
-	url = https://github.com/qemu/qemu.git
-[submodule "qemu/next"]
-	path = qemu/next
+[submodule "pin/qemu"]
+	path = pin/qemu
 	url = https://github.com/qemu/qemu.git

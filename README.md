@@ -1,12 +1,27 @@
-QEMU Pin
+Pin Pen
 ================================================================================
 [![License Badge]][License]
 
-QEMU pinned to a specific version across Linux, MacOS, and Windows.
+Third-party projects pinned to a specific common and built for major operating
+systems and architectures.
 
-Uses GitHub CI to build two target versions:
-- [now](./PIN.now.txt)
-- [next](./PIN.next.txt)
+Each git submodule is located in `./pin` by name and any corresponding relevant
+upstreamable patches exist in `./patch` by name and patch name.
+
+A `.ver` file sits beside each pin directory indicated the version that it is
+pinned to.
+
+Shipped via OptZst.
+
+Operating Systems:
+- Linux
+- MacOS
+- Windows
+
+Architectures:
+- x86 64
+- ARM 64
+- RISC-V 64
 
 Repository
 --------------------------------------------------------------------------------
