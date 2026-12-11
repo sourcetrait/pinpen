@@ -45,7 +45,7 @@ contribution.
 
 License (AGPL3)
 --------------------------------------------------------------------------------
-Pin Pen 
+Pin Pen  
 Developed by [SourceTrait](https://sourcetrait.com), a division of **Asmov LLC**  
 Copyright (C) 2026 [Asmov LLC](https://asmov.software)  
 
