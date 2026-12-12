@@ -34,13 +34,17 @@ Arch taking no partial upgrade; pacman's download sandbox is off, rootless
 podman refusing its Landlock ruleset and its switch of user, and each package
 is still held to its signature.
 
-`linux build` copies `pin/qemu` into the work, the stage being read-only, and
-applies each series of `patch/qemu/`, a directory of patches, in its name's
-order. QEMU is configured with `configure/common.list` and the target's own
-`configure/<family>-<arch>.list` under `/opt/pinpen/qemu`, its install
-relocatable, its modules in `lib/qemu/`, and installed into the work. Its
-user-mode emulators are built again by `configure/static.list`, each installed
-as `bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
+`linux build` copies `pin/qemu` into the work, the stage being read-only,
+holds its `VERSION` to `pin/qemu.ver` by QEMU's numbering, so a submodule
+left behind its gitlink stops the build: a release's VERSION is its own, and
+candidate N of x.y.0 holds x.(y-1).(90+N), of x.0.0 (x-1).2.(90+N), QEMU
+making three releases a year. It applies each series of `patch/qemu/`, a
+directory of patches, in its name's order. QEMU is configured with
+`configure/common.list` and the target's own `configure/<family>-<arch>.list`
+under `/opt/pinpen/qemu`, its install relocatable, its modules in
+`lib/qemu/`, and installed into the work. Its user-mode emulators are built
+again by `configure/static.list`, each installed as
+`bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
 them.
 
 The tree carries in `lib/` every library its programs and modules link, the
@@ -51,9 +55,11 @@ work is the GPU's, so QEMU starts where they are absent. A file's libraries
 are walked down its own NEEDED entries by the paths the loader's walk from the
 file gave, never into the system's set, whose own libraries are the system's.
 A library a carried one opens by name is carried with it: SDL3 for
-sdl2-compat, NSS's softoken and freebl for libcacard. patchelf sets each run
-path, a program's `$ORIGIN/../lib`, a module's `$ORIGIN/..`, and a library's
-`$ORIGIN`, and every file's NEEDED entries are then held to the tree.
+sdl2-compat, NSS's softoken and freebl for libcacard, and libvdeplug's plugins
+in `lib/vdeplug/`, since libvdeplug looks for them in its own directory's
+`vdeplug/`. patchelf sets each run path, a program's `$ORIGIN/../lib`, a
+module's `$ORIGIN/..`, and a library's `$ORIGIN`, and every file's NEEDED
+entries are then held to the tree.
 
 Each package a carried or statically linked library comes from lays its
 license texts in `share/licenses/<package>/`. A Fedora package's are its own,
@@ -67,10 +73,12 @@ The input is laid out as optzst's create reads it: `tar/pinpen/`,
 `PINPEN.md` as written, which must name `pin/qemu.ver`'s version, with Pin
 Pen's licensing under `doc/legal/`; `tar/qemu/qemu/`, the installed tree, with
 QEMU's `COPYING` and `LICENSE` and its copyright notice, the line its
-`--version` prints, under `share/doc/qemu/`; and `package/`, `package.toml`
-and `qemu.package.toml` from `pkg/optzst/` and `target.toml`. optzst takes
-files at 0755 or 0644, directories, and links at or below their own
-directories, so the modes are set and any other link refused.
+`--version` prints, under `share/doc/qemu/`, and the firmware's licenses,
+which QEMU's LICENSE leaves to its `pc-bios/README`, as that README and EDK2's
+`edk2-licenses.txt` under `share/doc/qemu/pc-bios/`; and `package/`,
+`package.toml` and `qemu.package.toml` from `pkg/optzst/` and `target.toml`.
+optzst takes files at 0755 or 0644, directories, and links at or below their
+own directories, so the modes are set and any other link refused.
 
 ## The checks
 
@@ -81,5 +89,11 @@ of the system's set; each system emulator, tool, and helper answers its
 version; OpenSBI boots under TCG from the tree's own firmware; and the
 user-mode emulators, static and dynamic, run the base's own `/bin/true`.
 `system`, given `check/<family>.list`, the system's set, first: each module
-finds every library it links, and QEMU loads every display, device, audio, and
-chardev module.
+finds every library it links, and QEMU loads every module but the block
+modules, which only a drive's use loads. `qemu-system-x86_64` runs its
+`-display`, `-audiodev`, and `-chardev help` and every system emulator its
+`-device help`, a module bound to a target loading only in that target's
+emulator, each under `LD_DEBUG=files`. A help exits 0 after a module fails to
+load, so a run fails on a non-zero exit or on QEMU's `failed to open module`,
+`failed to initialize module`, or `error trying to access`, and every such
+module must show as initialized, `calling init`, in some run.

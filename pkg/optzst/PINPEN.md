@@ -6,8 +6,10 @@ Third-party projects pinned to one version, each carried in a tar of its own.
 
 - Upstream: QEMU 11.2.0-rc4, https://www.qemu.org, built from its source at
   `v11.2.0-rc4`, commit `20c0565dea3cafee2ac9f1e9e28b4ee2b1df7746`.
-- License: GPL-2.0-only, QEMU's as a whole; the firmware it installs keeps the
-  licenses its `qemu/share/doc/qemu/LICENSE` names.
+- License: GPL-2.0-only, QEMU's as a whole; the firmware it installs keeps its
+  own licenses, which QEMU's `pc-bios/README` names, carried as
+  `qemu/share/doc/qemu/pc-bios/README` with EDK2's `edk2-licenses.txt` beside
+  it.
 - Libraries: every library its programs and modules link is carried in
   `qemu/lib/`, but the C library and the system's own GPU and audio-server
   libraries, which its modules load where the system has them. Each carried

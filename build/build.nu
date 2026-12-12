@@ -182,6 +182,11 @@ export def "main linux build" [
     )
     let static: list<string> = (listed ($lists | path join 'static.list'))
     let qemu: path = (copy-qemu)
+    let staged: string = (one-word ($qemu | path join 'VERSION'))
+    let pinned: string = (qemu-version $version)
+    if $staged != $pinned {
+        error make {msg: $"pin/qemu holds QEMU ($staged), where pin/qemu.ver's ($version) is ($pinned): the submodule is not at its gitlink"}
+    }
     apply-patches $qemu
     let installed: path = (build-qemu $qemu $args $static $jobs $links)
     let notice: record<line: string, year: string, owner: string> = (
@@ -387,6 +392,24 @@ def listed [list: path]: nothing -> list<string> {
 # A file's text with every space removed.
 def one-word [file: path]: nothing -> string {
     open --raw $file | str replace --all --regex '\s' ''
+}
+
+# The VERSION QEMU's source holds for a release or a release candidate: x.y.z
+# as it is, and candidate N of x.y.0 as x.(y-1).(90+N), of x.0.0 as
+# (x-1).2.(90+N), QEMU making three releases a year.
+def qemu-version [version: string]: nothing -> string {
+    let parts = ($version | parse --regex '^(?<major>[0-9]+)\.(?<minor>[0-9]+)\.(?<micro>[0-9]+)(?:-rc(?<rc>[0-9]+))?$')
+    if ($parts | is-empty) {
+        error make {msg: $"no QEMU version in '($version)'"}
+    }
+    let found = ($parts | first)
+    if ($found.rc | is-empty) {
+        return $'($found.major).($found.minor).($found.micro)'
+    }
+    let major: int = ($found.major | into int)
+    let minor: int = ($found.minor | into int)
+    let micro: int = (90 + ($found.rc | into int))
+    if $minor > 0 { $'($major).($minor - 1).($micro)' } else { $'($major - 1).2.($micro)' }
 }
 
 # A path relative to a root, or as given outside it.
@@ -697,8 +720,8 @@ def carry [
 }
 
 # The libraries a carried one opens by name, which no NEEDED entry names, each
-# carried under lib/ at its place beside the opener: SDL3 for sdl2-compat, and
-# NSS's softoken and freebl for libcacard's NSS.
+# carried under lib/ at its place beside the opener: SDL3 for sdl2-compat,
+# NSS's softoken and freebl for libcacard's NSS, and libvdeplug's plugins.
 def carry-opened [
     state: record<carried: list<record<key: string, path: string>>, packages: list<string>, libc: list<string>>
     installed: path
@@ -735,6 +758,19 @@ def carry-opened [
         )
         if ($softoken | is-empty) {
             error make {msg: "libcacard's NSS opens libsoftokn3.so, which the base lacks beside it"}
+        }
+    }
+    # libvdeplug opens its plugins from its own directory's vdeplug/.
+    let vdeplug: list<string> = ($opened.carried | where key == 'libvdeplug.so.2' | each {|entry| $entry.path })
+    if ($vdeplug | is-not-empty) {
+        let plugins: list<path> = (
+            glob ($vdeplug | first | path dirname | path join 'vdeplug' 'libvdeplug_*.so') | sort
+        )
+        if ($plugins | is-empty) {
+            error make {msg: 'libvdeplug opens its plugins from its own vdeplug/, which the base lacks'}
+        }
+        for plugin in $plugins {
+            $opened = (open-carry $opened $plugin 'vdeplug' $installed $family $libc)
         }
     }
     $opened
@@ -948,6 +984,10 @@ def lay-input [
     let legal: path = ($tree | path join 'share' 'doc' 'qemu')
     ^install -D -m 0644 ($qemu | path join 'COPYING') ($legal | path join 'COPYING')
     ^install -D -m 0644 ($qemu | path join 'LICENSE') ($legal | path join 'LICENSE')
+    # The firmware's licenses, which QEMU's LICENSE leaves to its pc-bios/README.
+    for file in ['README' 'edk2-licenses.txt'] {
+        ^install -D -m 0644 ($qemu | path join 'pc-bios' $file) ($legal | path join 'pc-bios' $file)
+    }
     $"($notice.line)\n" | save --raw --force ($legal | path join 'COPYRIGHT.txt')
     # optzst takes files at 0755 or 0644, directories, and links at or below
     # their own directories.
@@ -1017,26 +1057,53 @@ def runs-bare [tree: path]: nothing -> list<string> {
     $failed
 }
 
-# QEMU loads every display, device, audio, and chardev module; the failures
-# are the answer.
+# QEMU loads every module but the block modules, which only a drive's use
+# loads: the display, audio, and chardev help of qemu-system-x86_64 and the
+# device help of every system emulator, a module bound to a target loading in
+# its own, each run under the loader's trace of the modules it initializes.
+# The failures are the answer.
 def runs-system [tree: path]: nothing -> list<string> {
     mut failed: list<string> = []
+    mut loaded: list<string> = []
     let x86: path = ($tree | path join 'bin' 'qemu-system-x86_64')
-    for asked in [['-display' 'help'] ['-device' 'help'] ['-audiodev' 'help'] ['-chardev' 'help']] {
+    let asks: list<record<program: path, args: list<string>>> = (
+        ([['-display' 'help'] ['-audiodev' 'help'] ['-chardev' 'help']] | each {|args| {program: $x86, args: $args} })
+        ++ (glob ($tree | path join 'bin' 'qemu-system-*') | sort | each {|emulator| {program: $emulator, args: ['-device' 'help']} })
+    )
+    for ask in $asks {
+        let run: string = $"($ask.program | path basename) ($ask.args | str join ' ')"
         let ran: record<stdout: string, stderr: string, exit_code: int> = (
             try {
-                ^$x86 ...$asked | complete
+                with-env {LD_DEBUG: 'files'} { ^$ask.program ...$ask.args | complete }
             } catch {
-                {stdout: '', stderr: 'qemu-system-x86_64 did not start', exit_code: 1}
+                {stdout: '', stderr: 'did not start', exit_code: 1}
             }
         )
-        let said: string = ($ran.stdout + $ran.stderr)
-        if ($said | str contains 'Failed to open module') or ($said | str contains 'failed to load module') {
-            let lines: string = ($said | lines | where {|line| $line =~ '(?i)module' } | first 5 | str join '; ')
-            $failed = ($failed | append $"qemu-system-x86_64 ($asked | str join ' ') could not load a module: ($lines)")
+        let said: list<string> = ($ran.stdout + $ran.stderr | lines)
+        if $ran.exit_code != 0 {
+            $failed = ($failed | append $'($run) exited ($ran.exit_code): ($said | last 3 | str join "; ")')
+        }
+        for line in ($said | where {|line| $line =~ '(?i)(failed to (open|initialize) module|error trying to access)' }) {
+            $failed = ($failed | append $'($run): ($line | str trim)')
+        }
+        $loaded = (
+            $loaded
+            | append ($said | parse --regex 'calling init: (?<path>\S+/lib/qemu/[^/\s]+\.so)' | each {|row| $row.path | path basename })
+            | uniq
+        )
+    }
+    let modules: list<string> = (
+        glob ($tree | path join 'lib' 'qemu' '*.so')
+        | each {|module| $module | path basename }
+        | where {|module| not ($module starts-with 'block-') }
+        | sort
+    )
+    for module in $modules {
+        if $module not-in $loaded {
+            $failed = ($failed | append $'lib/qemu/($module) was never loaded')
         }
     }
-    $failed
+    $failed | uniq
 }
 
 # Whether a program, run with its arguments, exits 0.

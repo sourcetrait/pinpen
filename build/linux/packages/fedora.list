@@ -85,6 +85,7 @@ snappy-devel
 spice-protocol
 spice-server-devel
 systemd-devel
+systemtap-client
 systemtap-sdt-devel
 systemtap-sdt-dtrace
 usbredir-devel
