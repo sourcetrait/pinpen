@@ -21,18 +21,30 @@ Third-party projects pinned to one version, each carried in a tar of its own.
   slirp's `smb=` Samba's `smbd` at `/usr/sbin/smbd`.
 - Static emulators: its user-mode emulators are also built static,
   `qemu/bin/qemu-<target>-static`, with the C library, GLib, PCRE2, and zlib
-  linked in, their license texts beside the rest.
-- Install path: the install runs from wherever it is installed, nothing in it
-  naming a fixed path. So it ships no firmware or vhost-user descriptors,
-  whose formats name absolute paths: management tools such as libvirt find
-  their firmware in the system's own firmware directories, and QEMU run
-  directly takes firmware and `vhost-user-gpu` by path.
+  linked in, their license texts beside the rest. QEMU's
+  `qemu/bin/qemu-binfmt-conf.sh` registers them given their directory,
+  `--qemu-path <install>/qemu/bin --qemu-suffix -static`; without
+  `--qemu-path` it names `/usr/local/bin`.
+- Install path: QEMU's programs run from wherever the install is, finding
+  their data, firmware, modules, and helpers relative to their own binary. So
+  it ships no firmware or vhost-user descriptors, whose formats name absolute
+  paths: management tools such as libvirt find their firmware in the
+  system's own firmware directories, and QEMU run directly takes firmware and
+  `vhost-user-gpu` by path.
 - Tracing: the SystemTap tapsets in `qemu/share/systemtap/tapset/` name no
   binary, so they bind to the process `stap` targets with `-x <pid>` or
-  `-c <command>`. `qemu/bin/qemu-trace-stap` traces a binary system-wide or by
-  `--pid`, as QEMU's own does. A system-wide trace by `stap` alone, with no
-  `-x` or `-c`, names the binary's path in its probes,
+  `-c <command>`. SystemTap prefers the tapsets in its own directory to any of
+  the same name given by `-I`, a system QEMU's among them, so they are given
+  as its own directory and the system's after them:
+  `SYSTEMTAP_TAPSET=<install>/qemu/share/systemtap/tapset stap -I
+  /usr/share/systemtap/tapset -x <pid> ...`. `qemu/bin/qemu-trace-stap` does
+  so itself, tracing a binary system-wide or by `--pid`, as QEMU's own does.
+  A system-wide trace by `stap` alone, with no `-x` or `-c`, names the
+  binary's path in its probes,
   `process("<install>/qemu/bin/qemu-system-x86_64").mark("<event>")`.
+  SystemTap reads `*`, `?`, and `[` in a binary's path as a glob and takes no
+  `"` or `\` in one, so it can't trace a binary under such a path by its path
+  or by `-c`, and `qemu-trace-stap` refuses one.
 - Patches: `patch/qemu/01-tapsets/0001-tapsets-name-no-install-path.patch`,
   the tapsets naming no install path and `qemu-trace-stap` binding them to its
-  binary's real path, GPL-2.0-or-later.
+  binary's real path ahead of the system's, GPL-2.0-or-later.

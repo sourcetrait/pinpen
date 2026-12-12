@@ -89,6 +89,7 @@ python3-sphinx-rtd-theme
 python3-tomli
 python3-venv
 python3-wheel
+systemtap
 systemtap-sdt-dev
 valgrind
 zlib1g-dev

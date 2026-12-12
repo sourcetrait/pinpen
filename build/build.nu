@@ -192,6 +192,7 @@ export def "main linux build" [
     let notice: record<line: string, year: string, owner: string> = (
         held-version $qemu $installed $version
     )
+    held-tracing $installed
     let carried: list<string> = (carry-libraries $installed $family $libc)
     let packages: list<string> = (
         $carried ++ (static-packages $family) | uniq | sort
@@ -528,6 +529,27 @@ def held-version [
     }
     print $'build: QEMU ($expected), pinned as ($version), answers its version'
     {line: $line, year: $notice.0.year, owner: $notice.0.owner}
+}
+
+# QEMU's install held to its SystemTap tracing, which QEMU's build leaves out
+# where it finds no stap: qemu-trace-stap, and each system emulator's three
+# tapsets.
+def held-tracing [installed: path]: nothing -> nothing {
+    if not (is-executable ($installed | path join 'bin' 'qemu-trace-stap')) {
+        error make {msg: 'the install holds no bin/qemu-trace-stap: the build found no stap'}
+    }
+    let tapsets: path = ($installed | path join 'share' 'systemtap' 'tapset')
+    let missing: list<string> = (
+        glob ($installed | path join 'bin' 'qemu-system-*')
+        | each {|file| $file | path basename }
+        | each {|name| ['.stp' '-log.stp' '-simpletrace.stp'] | each {|suffix| $'($name)($suffix)' } }
+        | flatten
+        | where {|file| not ($tapsets | path join $file | path exists) }
+    )
+    if not ($missing | is-empty) {
+        error make {msg: $"the install lacks tapsets: ($missing | str join ', ')"}
+    }
+    print 'build: SystemTap tracing installed for every system emulator'
 }
 
 # The libraries a file links, each soname with the path the loader takes it

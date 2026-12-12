@@ -4,13 +4,150 @@ QEMU's tracetool writes each tapset probe bound to the installed binary's
 absolute path, fixed when QEMU is configured, so the tapsets of an install
 that moves serve no binary. The probes now name no binary: a tapset binds to
 the process stap targets with -x or -c, wherever the install is.
+
 qemu-trace-stap, which finds its tapsets beside the binary it is given,
 copies that binary's tapsets into a temporary directory with each probe bound
 to the binary's real path, so its list and its run, with or without --pid,
-reach the binary as before.
+reach the binary as before. SystemTap searches its own tapset directory
+before any -I one and skips a later tapset of the same name, so stap runs
+with the copies as its SYSTEMTAP_TAPSET and its own directory by -I, ahead of
+any tapsets a system QEMU installed there. A binary whose path SystemTap
+can't name in a probe, one holding *, ?, [, ", or \, is refused.
 
 This patch is Pin Pen's, licensed GPL-2.0-or-later, as the files it changes.
 
+diff --git a/scripts/qemu-trace-stap b/scripts/qemu-trace-stap
+index e983460..2b85d6c 100755
+--- a/scripts/qemu-trace-stap
++++ b/scripts/qemu-trace-stap
+@@ -24,6 +24,7 @@ import os.path
+ import re
+ import subprocess
+ import sys
++import tempfile
+ 
+ 
+ def probe_prefix(binary):
+@@ -40,7 +41,7 @@ def which(binary):
+     sys.exit(1)
+ 
+ 
+-def tapset_dir(binary):
++def binary_path(binary):
+     dirname, filename = os.path.split(binary)
+     if dirname == '':
+         thisfile = which(binary)
+@@ -49,14 +50,68 @@ def tapset_dir(binary):
+         if not os.path.exists(thisfile):
+             print("Unable to find '%s'" % thisfile)
+             sys.exit(1)
++    return os.path.realpath(thisfile)
++
+ 
+-    basedir = os.path.split(thisfile)[0]
++def tapset_dir(binary):
++    basedir = os.path.split(binary_path(binary))[0]
+     tapset = os.path.join(basedir, "..", "share", "systemtap", "tapset")
+     return os.path.realpath(tapset)
+ 
+ 
++def stap_tapset_dir(stap):
++    # SystemTap's own tapset directory: the one SYSTEMTAP_TAPSET names, or
++    # the one installed beside the stap program.
++    tapset = os.environ.get("SYSTEMTAP_TAPSET")
++    if tapset is None:
++        prefix = os.path.dirname(os.path.dirname(os.path.realpath(stap)))
++        tapset = os.path.join(prefix, "share", "systemtap", "tapset")
++    if not os.path.isdir(tapset):
++        print("Unable to find SystemTap's tapset directory '%s'" % tapset)
++        sys.exit(1)
++    return tapset
++
++
++def bound_tapsets(binary, workdir):
++    # The installed tapsets name no binary, so they serve an install
++    # wherever it is; the binary's own are copied into workdir, each probe
++    # bound to the binary's real path, so a trace with no -x reaches it.
++    path = binary_path(binary)
++    # SystemTap takes '*', '?', and '[' in a process path as a glob and
++    # can't hold '"' or '\' in one, so such a path can't be named.
++    if re.search(r'[*?\["\\]', path):
++        print("SystemTap can't trace '%s': its path holds one of * ? [ \" \\"
++              % path)
++        sys.exit(1)
++    name = os.path.basename(path)
++    tapsets = tapset_dir(binary)
++    for suffix in [".stp", "-log.stp", "-simpletrace.stp"]:
++        source = os.path.join(tapsets, name + suffix)
++        if not os.path.exists(source):
++            continue
++        with open(source) as f:
++            text = f.read()
++        if suffix == ".stp":
++            text = text.replace(" = process.mark(",
++                                ' = process("%s").mark(' % path)
++        with open(os.path.join(workdir, name + suffix), "w") as f:
++            f.write(text)
++    return workdir
++
++
++def stap_env(workdir):
++    # SystemTap searches its own tapset directory before any -I one and
++    # skips a later tapset of the same name, so the bound copies take its
++    # place, ahead of any a system QEMU installed there, and SystemTap's
++    # own directory follows them by -I.
++    env = dict(os.environ)
++    env["SYSTEMTAP_TAPSET"] = workdir
++    return env
++
++
+ def cmd_run(args):
+     stap = which("stap")
++    system = stap_tapset_dir(stap)
+     prefix = probe_prefix(args.binary)
+     tapsets = tapset_dir(args.binary)
+ 
+@@ -77,15 +132,18 @@ def cmd_run(args):
+ 
+     # We request an 8MB buffer, since the stap default 1MB buffer
+     # can be easily overflowed by frequently firing QEMU traces
+-    stapargs = [stap, "-s", "8", "-I", tapsets ]
+-    if args.pid is not None:
+-        stapargs.extend(["-x", args.pid])
+-    stapargs.extend(["-e", script])
+-    subprocess.call(stapargs)
++    with tempfile.TemporaryDirectory(prefix="qemu-trace-stap-") as workdir:
++        env = stap_env(bound_tapsets(args.binary, workdir))
++        stapargs = [stap, "-s", "8", "-I", system]
++        if args.pid is not None:
++            stapargs.extend(["-x", args.pid])
++        stapargs.extend(["-e", script])
++        subprocess.call(stapargs, env=env)
+ 
+ 
+ def cmd_list(args):
+     stap = which("stap")
++    system = stap_tapset_dir(stap)
+     tapsets = tapset_dir(args.binary)
+ 
+     if args.verbose:
+@@ -98,10 +156,12 @@ def cmd_list(args):
+ 
+         if verbose:
+             print("Listing probes with name '%s'" % script)
+-        proc = subprocess.Popen([stap, "-I", tapsets, "-l", script],
+-                                stdout=subprocess.PIPE,
+-                                universal_newlines=True)
+-        out, err = proc.communicate()
++        with tempfile.TemporaryDirectory(prefix="qemu-trace-stap-") as workdir:
++            proc = subprocess.Popen([stap, "-I", system, "-l", script],
++                                    stdout=subprocess.PIPE,
++                                    universal_newlines=True,
++                                    env=stap_env(bound_tapsets(args.binary, workdir)))
++            out, err = proc.communicate()
+         if proc.returncode != 0:
+             print("No probes found, are the tapsets installed in %s" % tapset_dir(args.binary))
+             sys.exit(1)
 diff --git a/scripts/tracetool/format/stap.py b/scripts/tracetool/format/stap.py
 index e3d16b7..9e58afc 100644
 --- a/scripts/tracetool/format/stap.py
@@ -43,97 +180,3 @@ index e3d16b7..9e58afc 100644
  
          i = 1
          if len(e.args) > 0:
-diff --git a/scripts/qemu-trace-stap b/scripts/qemu-trace-stap
-index e983460..206efc4 100755
---- a/scripts/qemu-trace-stap
-+++ b/scripts/qemu-trace-stap
-@@ -24,6 +24,7 @@ import os.path
- import re
- import subprocess
- import sys
-+import tempfile
- 
- 
- def probe_prefix(binary):
-@@ -40,7 +41,7 @@ def which(binary):
-     sys.exit(1)
- 
- 
--def tapset_dir(binary):
-+def binary_path(binary):
-     dirname, filename = os.path.split(binary)
-     if dirname == '':
-         thisfile = which(binary)
-@@ -49,12 +50,36 @@ def tapset_dir(binary):
-         if not os.path.exists(thisfile):
-             print("Unable to find '%s'" % thisfile)
-             sys.exit(1)
-+    return os.path.realpath(thisfile)
-+
- 
--    basedir = os.path.split(thisfile)[0]
-+def tapset_dir(binary):
-+    basedir = os.path.split(binary_path(binary))[0]
-     tapset = os.path.join(basedir, "..", "share", "systemtap", "tapset")
-     return os.path.realpath(tapset)
- 
- 
-+def bound_tapsets(binary, workdir):
-+    # The installed tapsets name no binary, so they serve an install
-+    # wherever it is; the binary's own are copied into workdir, each probe
-+    # bound to the binary's real path, so a trace with no -x reaches it.
-+    path = binary_path(binary)
-+    name = os.path.basename(path)
-+    tapsets = tapset_dir(binary)
-+    for suffix in [".stp", "-log.stp", "-simpletrace.stp"]:
-+        source = os.path.join(tapsets, name + suffix)
-+        if not os.path.exists(source):
-+            continue
-+        with open(source) as f:
-+            text = f.read()
-+        if suffix == ".stp":
-+            text = text.replace(" = process.mark(",
-+                                ' = process("%s").mark(' % path)
-+        with open(os.path.join(workdir, name + suffix), "w") as f:
-+            f.write(text)
-+    return workdir
-+
-+
- def cmd_run(args):
-     stap = which("stap")
-     prefix = probe_prefix(args.binary)
-@@ -77,11 +102,12 @@ def cmd_run(args):
- 
-     # We request an 8MB buffer, since the stap default 1MB buffer
-     # can be easily overflowed by frequently firing QEMU traces
--    stapargs = [stap, "-s", "8", "-I", tapsets ]
--    if args.pid is not None:
--        stapargs.extend(["-x", args.pid])
--    stapargs.extend(["-e", script])
--    subprocess.call(stapargs)
-+    with tempfile.TemporaryDirectory(prefix="qemu-trace-stap-") as workdir:
-+        stapargs = [stap, "-s", "8", "-I", bound_tapsets(args.binary, workdir)]
-+        if args.pid is not None:
-+            stapargs.extend(["-x", args.pid])
-+        stapargs.extend(["-e", script])
-+        subprocess.call(stapargs)
- 
- 
- def cmd_list(args):
-@@ -98,10 +124,12 @@ def cmd_list(args):
- 
-         if verbose:
-             print("Listing probes with name '%s'" % script)
--        proc = subprocess.Popen([stap, "-I", tapsets, "-l", script],
--                                stdout=subprocess.PIPE,
--                                universal_newlines=True)
--        out, err = proc.communicate()
-+        with tempfile.TemporaryDirectory(prefix="qemu-trace-stap-") as workdir:
-+            proc = subprocess.Popen([stap, "-I", bound_tapsets(args.binary, workdir),
-+                                     "-l", script],
-+                                    stdout=subprocess.PIPE,
-+                                    universal_newlines=True)
-+            out, err = proc.communicate()
-         if proc.returncode != 0:
-             print("No probes found, are the tapsets installed in %s" % tapset_dir(args.binary))
-             sys.exit(1)

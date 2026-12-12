@@ -44,10 +44,12 @@ series of `patch/qemu/`, a directory of patches, in its name's order. QEMU is
 configured with
 `configure/common.list` and the target's own `configure/<family>-<arch>.list`
 under `/opt/pinpen/qemu`, its install relocatable, its modules in
-`lib/qemu/`, and installed into the work. Its user-mode emulators are built
+`lib/qemu/`, and installed into the work, held to its SystemTap tracing,
+`bin/qemu-trace-stap` and each `qemu-system-*`'s three tapsets, which QEMU's
+build leaves out where it finds no `stap`. Its user-mode emulators are built
 again by `configure/static.list`, each installed as
 `bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
-them.
+them given `--qemu-path`, its own default being `/usr/local/bin`.
 
 The tree carries in `lib/` every library its programs and modules link, the
 whole dynamic closure, but glibc's own and the system's set: the GPU's stack
@@ -80,11 +82,12 @@ which QEMU's LICENSE leaves to its `pc-bios/README`, as that README and EDK2's
 `edk2-licenses.txt` under `share/doc/qemu/pc-bios/`; and `package/`,
 `package.toml` and `qemu.package.toml` from `pkg/optzst/` and `target.toml`.
 optzst takes files at 0755 or 0644, directories, and links at or below their
-own directories, so the modes are set and any other link refused. The tree
-names no fixed path: QEMU rebases every directory it was configured with onto
-its binary's own location, the firmware and vhost-user descriptors, whose
-formats name absolute paths, are left out, and `patch/qemu/01-tapsets/` makes
-the SystemTap tapsets name no binary.
+own directories, so the modes are set and any other link refused. QEMU's
+programs name no fixed path: QEMU rebases every directory it was configured
+with onto its binary's own location, the firmware and vhost-user descriptors,
+whose formats name absolute paths, are left out, and `patch/qemu/01-tapsets/`
+makes the SystemTap tapsets name no binary and `qemu-trace-stap` give its
+copies bound to its binary ahead of a system QEMU's tapsets.
 
 ## The checks
 
