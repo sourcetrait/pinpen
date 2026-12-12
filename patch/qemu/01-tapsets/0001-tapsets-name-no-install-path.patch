@@ -11,7 +11,8 @@ to the binary's real path, so its list and its run, with or without --pid,
 reach the binary as before. SystemTap searches its own tapset directory
 before any -I one and skips a later tapset of the same name, so stap runs
 with the copies as its SYSTEMTAP_TAPSET and its own directory by -I, ahead of
-any tapsets a system QEMU installed there; that directory is given by its
+any tapsets a system QEMU installed there. That directory, the one a
+non-empty SYSTEMTAP_TAPSET names or else the one beside stap, is given by its
 real path, since SystemTap matches the names by their paths below the
 directory as given, which a trailing slash would shift. A binary whose path
 SystemTap can't name in a probe, one holding *, ?, [, ", or \, is refused.
@@ -19,7 +20,7 @@ SystemTap can't name in a probe, one holding *, ?, [, ", or \, is refused.
 This patch is Pin Pen's, licensed GPL-2.0-or-later, as the files it changes.
 
 diff --git a/scripts/qemu-trace-stap b/scripts/qemu-trace-stap
-index e983460..9b5ed00 100755
+index e983460..165af61 100755
 --- a/scripts/qemu-trace-stap
 +++ b/scripts/qemu-trace-stap
 @@ -24,6 +24,7 @@ import os.path
@@ -54,12 +55,12 @@ index e983460..9b5ed00 100755
  
  
 +def stap_tapset_dir(stap):
-+    # SystemTap's own tapset directory: the one SYSTEMTAP_TAPSET names, or
-+    # the one installed beside the stap program. It is given by its real
-+    # path, since SystemTap matches same-named tapsets by their paths below
-+    # the directory as given, which a trailing slash shifts.
++    # SystemTap's own tapset directory: the one a non-empty SYSTEMTAP_TAPSET
++    # names, or the one installed beside the stap program. It is given by
++    # its real path, since SystemTap matches same-named tapsets by their
++    # paths below the directory as given, which a trailing slash shifts.
 +    tapset = os.environ.get("SYSTEMTAP_TAPSET")
-+    if tapset is None:
++    if not tapset:
 +        prefix = os.path.dirname(os.path.dirname(os.path.realpath(stap)))
 +        tapset = os.path.join(prefix, "share", "systemtap", "tapset")
 +    tapset = os.path.realpath(tapset)
