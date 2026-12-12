@@ -1,0 +1,9 @@
+--enable-blkio
+--enable-libpmem
+--enable-lzfse
+--enable-qatzip
+--enable-rbd
+--enable-selinux
+--enable-vde
+--enable-xen
+--enable-xen-pci-passthrough

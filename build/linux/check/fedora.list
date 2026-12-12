@@ -1,0 +1,6 @@
+libdrm
+mesa-libEGL
+mesa-libGL
+mesa-libgbm
+pipewire-jack-audio-connection-kit-libs
+pipewire-libs

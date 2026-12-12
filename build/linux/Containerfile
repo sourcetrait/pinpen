@@ -1,0 +1,13 @@
+# Pin Pen's one-time build container: a distribution and its pins' build
+# dependencies, for the machine's own architecture.
+#
+# Built and run by run.bash beside it, then removed with its image: BASE is the
+# target's distribution, of the Fedora family, the Debian family, or Arch
+# Linux's, and setup.bash installs that family's list from packages/.
+
+ARG BASE=registry.fedoraproject.org/fedora:latest
+FROM ${BASE}
+
+COPY setup.bash /opt/pinpen/setup.bash
+COPY packages/ /opt/pinpen/packages/
+RUN bash /opt/pinpen/setup.bash /opt/pinpen/packages && rm -rf /opt/pinpen

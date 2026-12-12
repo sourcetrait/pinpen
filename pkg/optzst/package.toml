@@ -1,0 +1,20 @@
+title = "Pin Pen"
+summary = "Third-party projects pinned to one version, built for each OS and architecture"
+
+[signature]
+domain = "sourcetrait.com"
+signer = "sourcetrait"
+
+[license]
+spdx = "AGPL-3.0-or-later"
+source = "pinpen.tar:doc/legal/LICENSE-AGPL-3.txt"
+
+[deed]
+spdx = "AGPL-3.0-or-later"
+source = "pinpen.tar:doc/legal/DEED-AGPL-3.txt"
+
+[copyright]
+year = 2026
+owner = "Asmov LLC"
+website = "https://asmov.software"
+source = "pinpen.tar:doc/legal/COPYRIGHT.txt"

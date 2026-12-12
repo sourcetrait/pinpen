@@ -1,0 +1,3 @@
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu.tar:qemu/share/doc/qemu/COPYING"
