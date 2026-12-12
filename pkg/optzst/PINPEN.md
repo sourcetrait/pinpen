@@ -22,4 +22,17 @@ Third-party projects pinned to one version, each carried in a tar of its own.
 - Static emulators: its user-mode emulators are also built static,
   `qemu/bin/qemu-<target>-static`, with the C library, GLib, PCRE2, and zlib
   linked in, their license texts beside the rest.
-- Patches: none.
+- Install path: the install runs from wherever it is installed, nothing in it
+  naming a fixed path. So it ships no firmware or vhost-user descriptors,
+  whose formats name absolute paths: management tools such as libvirt find
+  their firmware in the system's own firmware directories, and QEMU run
+  directly takes firmware and `vhost-user-gpu` by path.
+- Tracing: the SystemTap tapsets in `qemu/share/systemtap/tapset/` name no
+  binary, so they bind to the process `stap` targets with `-x <pid>` or
+  `-c <command>`. `qemu/bin/qemu-trace-stap` traces a binary system-wide or by
+  `--pid`, as QEMU's own does. A system-wide trace by `stap` alone, with no
+  `-x` or `-c`, names the binary's path in its probes,
+  `process("<install>/qemu/bin/qemu-system-x86_64").mark("<event>")`.
+- Patches: `patch/qemu/01-tapsets/0001-tapsets-name-no-install-path.patch`,
+  the tapsets naming no install path and `qemu-trace-stap` binding them to its
+  binary's real path, GPL-2.0-or-later.

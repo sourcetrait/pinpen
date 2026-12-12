@@ -981,6 +981,10 @@ def lay-input [
     let tree: path = ($tar_root | path join 'qemu')
     mkdir $tree
     ^cp -a $'($installed)/.' $'($tree)/'
+    # A firmware or vhost-user descriptor names absolute host paths by its
+    # format, which an install that moves can't keep; their images and
+    # programs are taken by path.
+    rm --recursive --force ($tree | path join 'share' 'qemu' 'firmware') ($tree | path join 'share' 'qemu' 'vhost-user')
     let legal: path = ($tree | path join 'share' 'doc' 'qemu')
     ^install -D -m 0644 ($qemu | path join 'COPYING') ($legal | path join 'COPYING')
     ^install -D -m 0644 ($qemu | path join 'LICENSE') ($legal | path join 'LICENSE')

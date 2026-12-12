@@ -80,7 +80,11 @@ which QEMU's LICENSE leaves to its `pc-bios/README`, as that README and EDK2's
 `edk2-licenses.txt` under `share/doc/qemu/pc-bios/`; and `package/`,
 `package.toml` and `qemu.package.toml` from `pkg/optzst/` and `target.toml`.
 optzst takes files at 0755 or 0644, directories, and links at or below their
-own directories, so the modes are set and any other link refused.
+own directories, so the modes are set and any other link refused. The tree
+names no fixed path: QEMU rebases every directory it was configured with onto
+its binary's own location, the firmware and vhost-user descriptors, whose
+formats name absolute paths, are left out, and `patch/qemu/01-tapsets/` makes
+the SystemTap tapsets name no binary.
 
 ## The checks
 
