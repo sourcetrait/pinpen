@@ -1,0 +1,85 @@
+# build.nu
+
+Pin Pen's build, one nushell script whose parts are its entry points.
+
+## The machine's side
+
+`linux` runs on the machine a Linux target is for, for that machine's own
+architecture. It builds a one-time image from `build/linux/Containerfile` on
+`--base`, the target's distribution, runs `linux build` in it with Pin Pen
+read-only at `/src`, a work directory beside `--out` at `/work`, and `--out`
+at `/out`, then holds the built tree to running in a container of the bare
+base and in one given the system's set, by `linux check`. Its result is
+`pinpen.tar` in `--out`, the input and `build.nuon`.
+
+The containers take the machine's own nu, the one running `linux`, mounted
+read-only at `/usr/local/bin/nu`: the base needs nothing more than the
+libraries every distribution carries, and the image keeps no copy.
+
+After an error or an interrupt, as after a pass, `linux` removes its image,
+the base where it pulled it or the one a newer pull left untagged, and its work
+directory; a file the container made under an ID of its own goes from inside
+podman's user namespace. A TERM or a HUP ends nu at once, so after a killed
+run `clean` removes the one-time images and the work directories beside the
+out it is given.
+
+## The build
+
+`linux setup` installs a family's list by the base's package manager, dnf for
+Fedora's, apt-get for Debian's, pacman for Arch's. Fedora's installs docs too,
+since a package's license texts may be its docs. An Arch base ships no pacman
+keyring, so the container makes its own, installs the keyring's package first
+where the mirror's is newer, and upgrades the whole system as it installs,
+Arch taking no partial upgrade; pacman's download sandbox is off, rootless
+podman refusing its Landlock ruleset and its switch of user, and each package
+is still held to its signature.
+
+`linux build` copies `pin/qemu` into the work, the stage being read-only, and
+applies each series of `patch/qemu/`, a directory of patches, in its name's
+order. QEMU is configured with `configure/common.list` and the target's own
+`configure/<family>-<arch>.list` under `/opt/pinpen/qemu`, its install
+relocatable, its modules in `lib/qemu/`, and installed into the work. Its
+user-mode emulators are built again by `configure/static.list`, each installed
+as `bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
+them.
+
+The tree carries in `lib/` every library its programs and modules link, the
+whole dynamic closure, but glibc's own and the system's set: the GPU's stack
+and the audio servers' client libraries, whose drivers and plugins are the
+system's own. Only a module may link one, but `vhost-user-gpu`, whose whole
+work is the GPU's, so QEMU starts where they are absent. A file's libraries
+are walked down its own NEEDED entries by the paths the loader's walk from the
+file gave, never into the system's set, whose own libraries are the system's.
+A library a carried one opens by name is carried with it: SDL3 for
+sdl2-compat, NSS's softoken and freebl for libcacard. patchelf sets each run
+path, a program's `$ORIGIN/../lib`, a module's `$ORIGIN/..`, and a library's
+`$ORIGIN`, and every file's NEEDED entries are then held to the tree.
+
+Each package a carried or statically linked library comes from lays its
+license texts in `share/licenses/<package>/`. A Fedora package's are its own,
+then those of its source package's other packages, then their docs named for a
+license, then its upstream source's, from its source package's tarballs, as
+libbpf, which ships none, needs.
+
+## The input
+
+The input is laid out as optzst's create reads it: `tar/pinpen/`,
+`PINPEN.md` as written, which must name `pin/qemu.ver`'s version, with Pin
+Pen's licensing under `doc/legal/`; `tar/qemu/qemu/`, the installed tree, with
+QEMU's `COPYING` and `LICENSE` and its copyright notice, the line its
+`--version` prints, under `share/doc/qemu/`; and `package/`, `package.toml`
+and `qemu.package.toml` from `pkg/optzst/` and `target.toml`. optzst takes
+files at 0755 or 0644, directories, and links at or below their own
+directories, so the modes are set and any other link refused.
+
+## The checks
+
+`linux check` runs in a container of the base, none of QEMU's packages in it.
+`bare`, on the base alone: each program finds every library it links, but
+`vhost-user-gpu` the system's set; each module finds every library but those
+of the system's set; each system emulator, tool, and helper answers its
+version; OpenSBI boots under TCG from the tree's own firmware; and the
+user-mode emulators, static and dynamic, run the base's own `/bin/true`.
+`system`, given `check/<family>.list`, the system's set, first: each module
+finds every library it links, and QEMU loads every display, device, audio, and
+chardev module.

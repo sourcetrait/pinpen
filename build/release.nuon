@@ -4,8 +4,8 @@
   sources: [pinpen],
   targets: [
     [platform, arch, script];
-    [linux, x86-64, build/linux.bash],
-    [ubuntu-26, x86-64, build/linux.bash],
-    [linux, riscv64, build/linux.bash]
+    [linux, x86-64, build/build.nu],
+    [ubuntu-26, x86-64, build/build.nu],
+    [linux, riscv64, build/build.nu]
   ]
 }
