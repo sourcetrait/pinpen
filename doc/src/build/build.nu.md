@@ -36,10 +36,12 @@ is still held to its signature.
 
 `linux build` copies `pin/qemu` into the work, the stage being read-only,
 holds its `VERSION` to `pin/qemu.ver` by QEMU's numbering, so a submodule
-left behind its gitlink stops the build: a release's VERSION is its own, and
-candidate N of x.y.0 holds x.(y-1).(90+N), of x.0.0 (x-1).2.(90+N), QEMU
-making three releases a year. It applies each series of `patch/qemu/`, a
-directory of patches, in its name's order. QEMU is configured with
+holding another version than the pin's stops the build: a release's VERSION
+is its own, and candidate N of x.y.0 holds x.(y-1).(90+N), of x.0.0
+(x-1).2.(90+N), QEMU making three releases a year. Two commits of one VERSION
+are alike to it; the commit is the staging's, at the gitlink. It applies each
+series of `patch/qemu/`, a directory of patches, in its name's order. QEMU is
+configured with
 `configure/common.list` and the target's own `configure/<family>-<arch>.list`
 under `/opt/pinpen/qemu`, its install relocatable, its modules in
 `lib/qemu/`, and installed into the work. Its user-mode emulators are built
