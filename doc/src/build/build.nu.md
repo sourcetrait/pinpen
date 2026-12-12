@@ -49,7 +49,8 @@ under `/opt/pinpen/qemu`, its install relocatable, its modules in
 build leaves out where it finds no `stap`. Its user-mode emulators are built
 again by `configure/static.list`, each installed as
 `bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
-them given `--qemu-path`, its own default being `/usr/local/bin`.
+them given `--qemu-path` and `--qemu-suffix -static`, its own defaults being
+`/usr/local/bin` and no suffix.
 
 The tree carries in `lib/` every library its programs and modules link, the
 whole dynamic closure, but glibc's own and the system's set: the GPU's stack

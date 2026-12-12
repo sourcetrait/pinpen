@@ -37,8 +37,10 @@ Third-party projects pinned to one version, each carried in a tar of its own.
   the same name given by `-I`, a system QEMU's among them, so they are given
   as its own directory and the system's after them:
   `SYSTEMTAP_TAPSET=<install>/qemu/share/systemtap/tapset stap -I
-  /usr/share/systemtap/tapset -x <pid> ...`. `qemu/bin/qemu-trace-stap` does
-  so itself, tracing a binary system-wide or by `--pid`, as QEMU's own does.
+  /usr/share/systemtap/tapset -x <pid> ...`, neither directory written with a
+  trailing `/`, which keeps SystemTap from matching their names.
+  `qemu/bin/qemu-trace-stap` does so itself, tracing a binary system-wide or
+  by `--pid`, as QEMU's own does.
   A system-wide trace by `stap` alone, with no `-x` or `-c`, names the
   binary's path in its probes,
   `process("<install>/qemu/bin/qemu-system-x86_64").mark("<event>")`.
