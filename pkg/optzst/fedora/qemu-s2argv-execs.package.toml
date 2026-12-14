@@ -1,0 +1,7 @@
+[license]
+spdx = "LGPL-2.1-or-later"
+source = "qemu-s2argv-execs.tar:qemu/share/doc/s2argv-execs/COPYING"
+
+[copyright]
+year = 2023
+owner = "Renzo Davoli, University of Bologna"

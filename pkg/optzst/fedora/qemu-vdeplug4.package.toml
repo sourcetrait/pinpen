@@ -1,0 +1,7 @@
+[license]
+spdx = "GPL-2.0-or-later"
+source = "qemu-vdeplug4.tar:qemu/share/doc/vdeplug4/COPYING"
+
+[copyright]
+year = 2019
+owner = "Renzo Davoli, University of Bologna"

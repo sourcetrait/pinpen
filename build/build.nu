@@ -190,36 +190,38 @@ export def "main linux build" [
     apply-patches $qemu
     let deps_list: path = ($SRC | path join 'build' 'linux' 'deps' $'($family)-($machine).list')
     let deps: list<string> = (if ($deps_list | path exists) { listed $deps_list } else { [] })
+    let built: record<prefix: path, files: table<dep: string, files: list<string>>> = (build-deps $deps $jobs)
     let installed: path = (if ($deps | is-empty) {
         build-qemu $qemu $args $static $jobs $links
     } else {
-        let prefix: path = (build-deps $deps $jobs)
-        with-env {PKG_CONFIG_PATH: (dep-pkg-config $prefix)} {
-            build-qemu $qemu ($args ++ (dep-flags $prefix)) $static $jobs $links
+        with-env {PKG_CONFIG_PATH: (dep-pkg-config $built.prefix)} {
+            build-qemu $qemu ($args ++ (dep-flags $built.prefix)) $static $jobs $links
         }
     })
     let notice: record<line: string, year: string, owner: string> = (
         held-version $qemu $installed $version
     )
     held-tracing $installed
-    lay-input $qemu $installed $optzst $semver $arch $notice
+    lay-input $qemu $installed $optzst $built $semver $arch $notice
     print $"build: pinpen ($semver)'s input laid out for linux ($arch), QEMU ($version) in it"
 }
 
 # A built QEMU tree held to running in a container of its base given
 # check/<family>.list, the system's packages holding the libraries QEMU links
 # as INSTALL.md names them, none of QEMU's packages among them: its lib/
-# holding QEMU's modules alone, every program's and module's libraries found,
-# and the tree run.
+# holding QEMU's modules and what the dep tars lay there alone, every
+# program's and module's libraries found, and the tree run.
 export def "main linux check" [
-    tree: path # QEMU's installed ./qemu/, read-only
+    tree: path       # QEMU's installed ./qemu/, the dep tars laid over it, read-only
+    ...deps: string  # what the dep tars lay in lib/ beside QEMU's modules
 ]: nothing -> nothing {
     let tree: path = ($tree | path expand --strict)
     main linux setup ($HERE | path join 'linux' 'check')
     mut failed: list<string> = []
-    let libs: list<string> = (ls ($tree | path join 'lib') | get name | each {|name| $name | path basename })
-    if $libs != ['qemu'] {
-        $failed = ($failed | append $"lib/ holds ($libs | str join ', '), where QEMU's modules are its own")
+    let libs: list<string> = (ls ($tree | path join 'lib') | get name | each {|name| $name | path basename } | sort)
+    let expected: list<string> = (['qemu'] ++ $deps | uniq | sort)
+    if $libs != $expected {
+        $failed = ($failed | append $"lib/ holds ($libs | str join ', '), where it takes ($expected | str join ', ')")
     }
     let modules: list<path> = (glob ($tree | path join 'lib' 'qemu' '*.so') | sort)
     if ($modules | is-empty) {
@@ -280,9 +282,25 @@ def linux-run [
     if not $laid {
         error make {msg: $'the build left no input or no build.nuon in ($out)'}
     }
-    let tree: path = ($out | path join 'input' 'tar' 'qemu' 'qemu')
+    # The tree checked as install lays it, each dep tar over qemu.tar's.
+    let tars: path = ($out | path join 'input' 'tar')
+    let dep_roots: list<path> = (glob ($tars | path join 'qemu-*' 'qemu') | sort)
+    let tree: path = (if ($dep_roots | is-empty) {
+        $tars | path join 'qemu' 'qemu'
+    } else {
+        let merged: path = ($run.work | path join 'check-tree')
+        mkdir $merged
+        ^cp -a $'($tars)/qemu/qemu/.' $'($merged)/'
+        for root in $dep_roots {
+            ^cp -a $'($root)/.' $'($merged)/'
+        }
+        $merged
+    })
+    let deps: list<string> = (
+        $dep_roots | each {|root| ls ($root | path join 'lib') | get name | each {|name| $name | path basename } } | flatten | uniq
+    )
     let checks: list<string> = ($mounts ++ ['--volume' $'($tree):($PREFIX):ro,Z'])
-    ^podman run '--rm' '--init' ...$checks $run.base $NU $script 'linux' 'check' $PREFIX
+    ^podman run '--rm' '--init' ...$checks $run.base $NU $script 'linux' 'check' $PREFIX ...$deps
 }
 
 # What a run made removed: its image, the base where it pulled it or the one a
@@ -444,11 +462,17 @@ def copy-qemu []: nothing -> path {
 # Each dep its target's deps/ list names copied from its submodule into the
 # work, the stage being read-only, and built into one staging prefix there by
 # its own build, in the list's order: CMake's, meson's, or igvm's Makefile, as
-# its tree holds one. The prefix is the answer.
-def build-deps [deps: list<string>, jobs: int]: nothing -> path {
+# its tree holds one. The prefix is the answer, with what each dep's install
+# added to it.
+def build-deps [
+    deps: list<string>
+    jobs: int
+]: nothing -> record<prefix: path, files: table<dep: string, files: list<string>>> {
     let prefix: path = ($WORK | path join 'dep')
     mkdir $prefix
+    mut added: list<record<dep: string, files: list<string>>> = []
     for name in $deps {
+        let before: list<string> = (glob ($prefix | path join '**' '*') --no-dir)
         let source: path = ($SRC | path join 'dep' $name)
         if not ($source | path exists) or (ls $source | is-empty) {
             error make {msg: $'dep/($name) holds no source: its submodule is not staged at its gitlink'}
@@ -465,9 +489,11 @@ def build-deps [deps: list<string>, jobs: int]: nothing -> path {
         } else {
             error make {msg: $'dep/($name) holds no CMakeLists.txt, meson.build, or igvm_c/Makefile'}
         }
-        print $'build: dep/($name) built into the staging prefix'
+        let files: list<string> = (glob ($prefix | path join '**' '*') --no-dir | where {|file| $file not-in $before })
+        $added = ($added | append {dep: $name, files: $files})
+        print $'build: dep/($name) built into the staging prefix, ($files | length) files'
     }
-    $prefix
+    {prefix: $prefix, files: $added}
 }
 
 # A CMake dep, s2argv-execs and vdeplug4, installed to the prefix with the
@@ -476,8 +502,10 @@ def build-deps [deps: list<string>, jobs: int]: nothing -> path {
 # its compiler and linker are given the prefix's include and libraries.
 def build-cmake [tree: path, prefix: path, jobs: int]: nothing -> nothing {
     let build: path = ($tree | path join 'build')
+    # A plugin in lib/vdeplug/ finds libvdeplug_mod and libexecs in lib/.
+    let rpath: string = '-DCMAKE_INSTALL_RPATH=$ORIGIN:$ORIGIN/..'
     with-env {CFLAGS: $'-I($prefix)/include', LDFLAGS: $'-L($prefix)/lib64 -L($prefix)/lib'} {
-        ^cmake -S $tree -B $build $'-DCMAKE_INSTALL_PREFIX=($prefix)' $'-DCMAKE_PREFIX_PATH=($prefix)'
+        ^cmake -S $tree -B $build $'-DCMAKE_INSTALL_PREFIX=($prefix)' $'-DCMAKE_PREFIX_PATH=($prefix)' $rpath
         ^cmake --build $build --parallel $jobs
         ^cmake --install $build
     }
@@ -639,11 +667,14 @@ def lay-input [
     qemu: path
     installed: path
     optzst: path # the variant's pkg/optzst/<family>/
+    built: record<prefix: path, files: table<dep: string, files: list<string>>> # the deps' prefix
     semver: string
     arch: string
     notice: record<line: string, year: string, owner: string>
 ]: nothing -> nothing {
     let variant: string = $'pkg/optzst/($optzst | path basename)'
+    let dep_tars: list<string> = ($built.files | each {|dep| $'qemu-($dep.dep)' })
+    let tars: list<string> = ($TARS ++ ($dep_tars | each {|tar| $'($tar).tar' }))
     let package: record = (open --raw ($optzst | path join 'package.toml') | from toml)
     let name: string = ($package.name? | default '')
     if $name != 'pinpen' {
@@ -654,9 +685,9 @@ def lay-input [
         error make {msg: $"($variant)/package.toml holds version '($version)', where VERSION holds ($semver)"}
     }
     let declared: list<string> = ($package.tar? | default [] | each {|tar| $tar.filename })
-    if $declared != $TARS {
-        let tars: string = ($declared | str join ', ')
-        error make {msg: $"($variant)/package.toml declares ($tars), where the build lays out ($TARS | str join ', ')"}
+    if $declared != $tars {
+        let named: string = ($declared | str join ', ')
+        error make {msg: $"($variant)/package.toml declares ($named), where the build lays out ($tars | str join ', ')"}
     }
     let copyright: path = ($optzst | path join 'qemu' 'COPYRIGHT.txt')
     let held: string = (open --raw $copyright | lines | get -o 0 | default '')
@@ -725,13 +756,76 @@ def lay-input [
             error make {msg: $'the install holds a link optzst refuses: (relative $link $tree) -> ($target)'}
         }
     }
-    for toml in ['package.toml' 'qemu.package.toml'] {
+    for dep in $built.files {
+        lay-dep-tar $input $optzst $built.prefix $dep
+    }
+    let tomls: list<string> = (['package.toml' 'qemu.package.toml'] ++ ($dep_tars | each {|tar| $'($tar).package.toml' }))
+    for toml in $tomls {
         ^install -m 0644 ($optzst | path join $toml) ($input | path join 'package' $toml)
     }
     $"platform = \"linux\"\narch = \"($arch)\"\n" | save --raw --force ($input | path join 'package' 'target.toml')
     {name: 'pinpen', semver: $semver, os: 'linux', arch: $arch}
     | to nuon
     | save --raw --force ($OUT | path join 'build.nuon')
+}
+
+# A dep's tar, qemu-<dep>, laid over qemu.tar's ./qemu/lib/: the shared
+# objects and links its install added to the prefix, its lib64/, lib/, and
+# lib/x86_64-linux-gnu/ folded into lib/, a plugin directory kept, and its
+# license text from its submodule under qemu/share/doc/<dep>/, its toml's
+# source, which optzst keeps in package.tar and lays out nowhere.
+def lay-dep-tar [
+    input: path
+    optzst: path
+    prefix: path
+    dep: record<dep: string, files: list<string>>
+]: nothing -> nothing {
+    let tar: string = $'qemu-($dep.dep)'
+    let tar_root: path = ($input | path join 'tar' $tar)
+    let lib: path = ($tar_root | path join 'qemu' 'lib')
+    mut laid: int = 0
+    for file in ($dep.files | sort) {
+        let name: string = ($file | path basename)
+        if not ($name =~ '\.so(\.[0-9]+)*$') { continue }
+        let rest: string = (
+            relative $file $prefix
+            | str replace --regex '^lib/x86_64-linux-gnu/' ''
+            | str replace --regex '^lib(64)?/' ''
+        )
+        if ($rest == (relative $file $prefix)) {
+            error make {msg: $'dep/($dep.dep) installed ($rest) outside the prefix''s libraries'}
+        }
+        mkdir ($lib | path join $rest | path dirname)
+        ^cp -a $file ($lib | path join $rest)
+        $laid += 1
+    }
+    if $laid == 0 {
+        error make {msg: $'dep/($dep.dep) installed no shared object'}
+    }
+    let toml: record = (open --raw ($optzst | path join $'($tar).package.toml') | from toml)
+    let sources: list<string> = (
+        [($toml.license?.source? | default '') ($toml.copyright?.source? | default '')]
+        | where {|source| $source starts-with $'($tar).tar:' }
+        | each {|source| $source | str replace $'($tar).tar:' '' }
+    )
+    if ($sources | is-empty) {
+        error make {msg: $'($tar).package.toml names no license text in ($tar).tar'}
+    }
+    for source in $sources {
+        ^install -D -m 0644 ($SRC | path join 'dep' $dep.dep ($source | path basename)) ($tar_root | path join $source)
+    }
+    let named: list<string> = (
+        glob ($tar_root | path join '**' '*') --no-dir
+        | each {|file| relative $file $tar_root }
+        | where {|file| (($file | path basename) =~ '(?i)(licen[cs]e|copying|copyright|notice)') and ($file not-in $sources) }
+    )
+    if ($named | is-not-empty) {
+        error make {msg: $"($tar).tar lays out license texts: ($named | str join ', ')"}
+    }
+    ^find $tar_root -type d -exec chmod 0755 '{}' '+'
+    ^find $tar_root -type f -perm /111 -exec chmod 0755 '{}' '+'
+    ^find $tar_root -type f '!' -perm /111 -exec chmod 0644 '{}' '+'
+    print $'build: ($tar).tar laid out, ($laid) shared objects'
 }
 
 # Each system emulator, tool, and helper answers its version, OpenSBI boots
