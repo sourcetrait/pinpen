@@ -6,5 +6,7 @@
 --enable-rbd
 --enable-rutabaga-gfx
 --enable-selinux
+--enable-vde
 --enable-xen
 --enable-xen-pci-passthrough
+--extra-ldflags=-Wl,-rpath,$ORIGIN/../lib:$ORIGIN/..

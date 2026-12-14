@@ -188,7 +188,16 @@ export def "main linux build" [
         error make {msg: $"pin/qemu holds QEMU ($staged), where pin/qemu.ver's ($version) is ($pinned): the submodule is not at its gitlink"}
     }
     apply-patches $qemu
-    let installed: path = (build-qemu $qemu $args $static $jobs $links)
+    let deps_list: path = ($SRC | path join 'build' 'linux' 'deps' $'($family)-($machine).list')
+    let deps: list<string> = (if ($deps_list | path exists) { listed $deps_list } else { [] })
+    let installed: path = (if ($deps | is-empty) {
+        build-qemu $qemu $args $static $jobs $links
+    } else {
+        let prefix: path = (build-deps $deps $jobs)
+        with-env {PKG_CONFIG_PATH: (dep-pkg-config $prefix)} {
+            build-qemu $qemu ($args ++ (dep-flags $prefix)) $static $jobs $links
+        }
+    })
     let notice: record<line: string, year: string, owner: string> = (
         held-version $qemu $installed $version
     )
@@ -432,6 +441,77 @@ def copy-qemu []: nothing -> path {
     $qemu
 }
 
+# Each dep its target's deps/ list names copied from its submodule into the
+# work, the stage being read-only, and built into one staging prefix there by
+# its own build, in the list's order: CMake's, meson's, or igvm's Makefile, as
+# its tree holds one. The prefix is the answer.
+def build-deps [deps: list<string>, jobs: int]: nothing -> path {
+    let prefix: path = ($WORK | path join 'dep')
+    mkdir $prefix
+    for name in $deps {
+        let source: path = ($SRC | path join 'dep' $name)
+        if not ($source | path exists) or (ls $source | is-empty) {
+            error make {msg: $'dep/($name) holds no source: its submodule is not staged at its gitlink'}
+        }
+        let tree: path = ($WORK | path join 'deps' $name)
+        mkdir ($tree | path dirname)
+        ^cp -a $source $tree
+        if ($tree | path join 'CMakeLists.txt' | path exists) {
+            build-cmake $tree $prefix $jobs
+        } else if ($tree | path join 'meson.build' | path exists) {
+            build-meson $tree $prefix $jobs
+        } else if ($tree | path join 'igvm_c' 'Makefile' | path exists) {
+            build-igvm $tree $prefix $jobs
+        } else {
+            error make {msg: $'dep/($name) holds no CMakeLists.txt, meson.build, or igvm_c/Makefile'}
+        }
+        print $'build: dep/($name) built into the staging prefix'
+    }
+    $prefix
+}
+
+# A CMake dep, s2argv-execs and vdeplug4, installed to the prefix with the
+# prefix as its prefix path: vdeplug4 checks that libexecs exists, then
+# includes execs.h and links -lexecs by the toolchain's own search paths, so
+# its compiler and linker are given the prefix's include and libraries.
+def build-cmake [tree: path, prefix: path, jobs: int]: nothing -> nothing {
+    let build: path = ($tree | path join 'build')
+    with-env {CFLAGS: $'-I($prefix)/include', LDFLAGS: $'-L($prefix)/lib64 -L($prefix)/lib'} {
+        ^cmake -S $tree -B $build $'-DCMAKE_INSTALL_PREFIX=($prefix)' $'-DCMAKE_PREFIX_PATH=($prefix)'
+        ^cmake --build $build --parallel $jobs
+        ^cmake --install $build
+    }
+}
+
+# A meson dep, rutabaga_gfx, with its C FFI, its libraries in the prefix's lib.
+def build-meson [tree: path, prefix: path, jobs: int]: nothing -> nothing {
+    let build: path = ($tree | path join 'build')
+    ^meson setup $build $tree $'--prefix=($prefix)' '--libdir=lib' '-Dffi=true'
+    ^meson compile -C $build -j $jobs
+    ^meson install -C $build
+}
+
+# igvm, built and installed by its C binding's Makefile under the prefix.
+def build-igvm [tree: path, prefix: path, jobs: int]: nothing -> nothing {
+    let binding: path = ($tree | path join 'igvm_c')
+    with-env {CARGO_BUILD_JOBS: ($jobs | into string)} {
+        ^make -C $binding build $'PREFIX=($prefix)'
+        ^make -C $binding install $'PREFIX=($prefix)'
+    }
+}
+
+# The prefix's pkg-config directories, where QEMU's configure finds
+# rutabaga_gfx and igvm.
+def dep-pkg-config [prefix: path]: nothing -> string {
+    glob ($prefix | path join '**' 'pkgconfig') | where {|dir| ($dir | path type) == 'dir' } | sort | str join ':'
+}
+
+# The prefix's include and libraries given QEMU's configure, for vdeplug4,
+# which ships no pkg-config file.
+def dep-flags [prefix: path]: nothing -> list<string> {
+    [$'--extra-cflags=-I($prefix)/include' $'--extra-ldflags=-L($prefix)/lib64 -L($prefix)/lib']
+}
+
 # Each series of patch/qemu/, a directory of patches, applied over the source
 # in its name's order, its patches in theirs.
 def apply-patches [qemu: path]: nothing -> nothing {
@@ -605,17 +685,35 @@ def lay-input [
     # A firmware or vhost-user descriptor names absolute host paths by its
     # format, which an install that moves can't keep; their images and
     # programs are taken by path. QEMU's desktop entry is a system install's
-    # launcher, which no QEMU program reads.
+    # launcher, which no QEMU program reads. QEMU's install lays the
+    # firmware's two license texts beside its images, which no license text
+    # in the tree leaves out.
     rm --recursive --force ...[
         ($tree | path join 'share' 'qemu' 'firmware')
         ($tree | path join 'share' 'qemu' 'vhost-user')
         ($tree | path join 'share' 'applications')
+        ($tree | path join 'share' 'qemu' 'edk2-licenses.txt')
+        ($tree | path join 'share' 'qemu' 'hexagon-hypervisor-license.txt')
     ]
     # QEMU's licensing's sources, which optzst keeps in package.tar and lays
     # out nowhere.
     let legal: path = ($tree | path join 'share' 'doc' 'qemu')
     ^install -D -m 0644 ($qemu | path join 'COPYING') ($legal | path join 'COPYING')
     ^install -D -m 0644 $copyright ($legal | path join 'COPYRIGHT.txt')
+    # Nothing the tar lays out is named for a license but those sources.
+    let sources: list<string> = (
+        [($qemu_toml.license?.source? | default '') ($qemu_toml.copyright?.source? | default '')]
+        | where {|source| $source starts-with 'qemu.tar:' }
+        | each {|source| $source | str replace 'qemu.tar:' '' }
+    )
+    let named: list<string> = (
+        glob ($tar_root | path join '**' '*') --no-dir
+        | each {|file| relative $file $tar_root }
+        | where {|file| (($file | path basename) =~ '(?i)(licen[cs]e|copying|copyright|notice)') and ($file not-in $sources) }
+    )
+    if ($named | is-not-empty) {
+        error make {msg: $"qemu.tar lays out license texts: ($named | str join ', ')"}
+    }
     # optzst takes files at 0755 or 0644, directories, and links at or below
     # their own directories.
     ^find $tar_root -type d -exec chmod 0755 '{}' '+'

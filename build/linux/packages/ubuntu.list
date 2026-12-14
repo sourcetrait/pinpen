@@ -1,8 +1,12 @@
 acpica-tools
+bindgen
 bison
 build-essential
 bzip2
 ca-certificates
+cargo
+cargo-c
+cbindgen
 dbus-daemon
 device-tree-compiler
 flex
@@ -18,6 +22,7 @@ libcacard-dev
 libcap-ng-dev
 libcapstone-dev
 libcbor-dev
+libclang-dev
 libcurl4-gnutls-dev
 libdaxctl-dev
 libdrm-dev
@@ -36,6 +41,7 @@ libiscsi-dev
 libjack-jackd2-dev
 libjpeg-dev
 libkeyutils-dev
+liblz4-dev
 liblzfse-dev
 liblzo2-dev
 libmpathcmd-dev
@@ -78,6 +84,7 @@ libxdp-dev
 libxen-dev
 libxkbcommon-dev
 libzstd-dev
+meson
 ninja-build
 passt
 pkgconf
@@ -86,6 +93,7 @@ python3-setuptools
 python3-tomli
 python3-venv
 python3-wheel
+rustc
 systemtap
 systemtap-sdt-dev
 valgrind
