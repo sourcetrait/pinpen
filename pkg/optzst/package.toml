@@ -1,4 +1,5 @@
 title = "Pin Pen"
+author = "sourcetrait"
 summary = "Third-party projects pinned to one version, built for each OS and architecture"
 
 [signature]
