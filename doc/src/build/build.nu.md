@@ -56,6 +56,39 @@ distribution's QEMU package does, and the tree carries none of them: each
 variant's `INSTALL.md` names the packages holding them on its distribution,
 and `check/<family>.list` names the same packages for the check.
 
+## The deps
+
+A library a feature needs that a target's base packages none of is a dep, a
+submodule under `dep/` at its tag, named in the target's
+`deps/<family>-<arch>.list`. `linux build` copies each from its submodule into
+the work and builds it, in the list's order, into one staging prefix,
+`/work/dep`, by the build its tree holds: a `CMakeLists.txt` by cmake, the
+prefix its install prefix and its prefix path, its compiler and linker given
+the prefix's `include`, `lib64`, and `lib`, and its run path
+`$ORIGIN:$ORIGIN/..`, so a plugin in a directory of `lib/` finds the libraries
+beside that directory; a `meson.build` by meson with its C FFI and
+`--libdir=lib`; and igvm's `igvm_c/Makefile` by make with `PREFIX`, cargo
+given the build's jobs. QEMU's configure takes the prefix's pkg-config
+directories and, for vdeplug4, which ships no pkg-config file, the prefix's
+`include` and libraries; the family's configure list links every program and
+module with the run path `$ORIGIN/../lib:$ORIGIN/..`, so a program in `bin/`
+and a module in `lib/qemu/` find a dep's libraries in `lib/`. Until the dep
+tars are laid out, the version check runs the install with the prefix's
+libraries on `LD_LIBRARY_PATH`.
+
+A snapshot of the prefix before and after each dep's install records what it
+added. Its tar, `qemu-<dep>.tar`, lays over `qemu.tar`'s `./qemu/lib/` the
+shared objects the package loads from it: the sonames QEMU's programs and
+modules and the deps' plugins name in their NEEDED entries, followed through
+the deps' own to a fixed point, each linked straight to its file, as optzst
+takes a link only to a file of its own tar, and each plugin directory whole,
+which its library opens by name. The prefix's `lib64/`, `lib/`, and
+`lib/x86_64-linux-gnu/` fold into one `lib/`; development links, headers,
+pkg-config files, archives, programs, and libraries nothing loads are left
+out. A dep's license text comes from its submodule into its tar under
+`share/doc/<dep>/`, the source its `<tar>.package.toml` names, which optzst
+keeps in `package.tar` and lays out nowhere.
+
 ## The input
 
 The input is laid out as optzst's create reads it, from the variant's files
@@ -65,9 +98,10 @@ package holds. `pkg/optzst/linux/` holds each file in its generic form, and a
 family's directory holds every file its package takes: a link back to linux's
 where the file is verbatim, otherwise its own version, altered or new, its
 `INSTALL.md` always its own. The `package.toml` must name `pinpen`, hold
-`VERSION`'s version, and declare the tars the build lays out, `pinpen.tar`
-and `qemu.tar`; `qemu.package.toml`'s `[copyright]` and `qemu/COPYRIGHT.txt`
-must be the notice QEMU's `--version` prints.
+`VERSION`'s version, and declare the tars the build lays out, `pinpen.tar`,
+`qemu.tar`, and a `qemu-<dep>.tar` a dep the target's list names, in its
+order; `qemu.package.toml`'s `[copyright]` and `qemu/COPYRIGHT.txt` must be
+the notice QEMU's `--version` prints.
 
 `tar/pinpen/` holds `PINPEN.md` as written, which must name `pin/qemu.ver`'s
 version, with Pin Pen's licensing under `doc/legal/` and the variant's
@@ -75,30 +109,36 @@ version, with Pin Pen's licensing under `doc/legal/` and the variant's
 which optzst keeps in `package.tar` and lays out nowhere. `tar/qemu/qemu/`
 holds the installed tree, with QEMU's `COPYING` and its notice under
 `share/doc/qemu/`, its licensing's sources, laid out nowhere too; with no
-manual built, nothing else is under `share/doc/`. `package/` holds the two
-tomls and `target.toml`. optzst takes files at 0755 or 0644, directories, and
-links at or below their own directories, so the modes are set and any other
-link refused.
+manual built, nothing else is under `share/doc/`. `tar/qemu-<dep>/qemu/`
+holds a dep's libraries and its license text, as above. A file any tar lays
+out that is named for a license, a copying, a copyright, or a notice, other
+than its toml's sources, stops the build. `package/` holds `package.toml`,
+each tar's toml, and `target.toml`. optzst takes files at 0755 or 0644,
+directories, and links at or below their own directories, so the modes are set
+and any other link refused.
 
 QEMU's programs name no fixed path: QEMU rebases every directory it was
 configured with onto its binary's own location; the firmware and vhost-user
 descriptors, whose formats name absolute paths, are left out, as is the
-desktop entry, which no QEMU program reads; and `patch/qemu/01-tapsets/`
-makes the SystemTap tapsets name no binary and `qemu-trace-stap` give its
-copies bound to its binary ahead of a system QEMU's tapsets.
+desktop entry, which no QEMU program reads, and the two firmware license texts
+QEMU's install lays in `share/qemu/`; and `patch/qemu/01-tapsets/` makes the
+SystemTap tapsets name no binary and `qemu-trace-stap` give its copies bound
+to its binary ahead of a system QEMU's tapsets.
 
 ## The checks
 
 `linux check` runs in a container of the base given `check/<family>.list`,
-the system's packages `INSTALL.md` names, none of QEMU's among them: `lib/`
-holds QEMU's modules alone; each program and module finds every library it
-links; each system emulator, tool, and helper answers its version; OpenSBI
-boots under TCG from the tree's own firmware; and the user-mode emulators,
-static and dynamic, run the base's own `/bin/true`. QEMU loads every module
-but the block modules, which only a drive's use loads: `qemu-system-x86_64`
-runs its `-display`, `-audiodev`, and `-chardev help` and every system
-emulator its `-device help`, a module bound to a target loading only in that
-target's emulator, each under `LD_DEBUG=files`. A help exits 0 after a module
-fails to load, so a run fails on a non-zero exit or on QEMU's `failed to open
-module`, `failed to initialize module`, or `error trying to access`, and every
-such module must show as initialized, `calling init`, in some run.
+the system's packages `INSTALL.md` names, none of QEMU's among them, on the
+tree with each dep tar laid over it, as install lays it: `lib/` holds QEMU's
+modules and what the dep tars lay there alone; each program and module finds
+every library it links; each system emulator, tool, and helper answers its
+version; OpenSBI boots under TCG from the tree's own firmware; and the
+user-mode emulators, static and dynamic, run the base's own `/bin/true`. QEMU
+loads every module but the block modules, which only a drive's use loads:
+`qemu-system-x86_64` runs its `-display`, `-audiodev`, and `-chardev help` and
+every system emulator its `-device help`, a module bound to a target loading
+only in that target's emulator, each under `LD_DEBUG=files`. A help exits 0
+after a module fails to load, so a run fails on a non-zero exit or on QEMU's
+`failed to open module`, `failed to initialize module`, or `error trying to
+access`, and every such module must show as initialized, `calling init`, in
+some run.
