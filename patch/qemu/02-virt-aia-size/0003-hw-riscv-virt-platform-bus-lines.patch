@@ -1,0 +1,119 @@
+Subject: hw/riscv/virt: Place the platform bus's lines from the source count
+
+virt wires its platform bus's 32 lines to irqchip inputs 64 to 95, fixed, so
+an irqchip with fewer sources than 96 has no input for them, and QEMU aborts
+at start wiring a line the irqchip lacks.
+
+Place the lines from the irqchip's source count: 64 to 95 while the sources
+reach them, else from 40, past the IOMMU's, to the count less one, at most
+32, the last source of the PLIC's and of the APLIC's alike. With no line
+free the bus is made with none, still mapping the MMIO of UEFI variables and
+taking ramfb, which want no line, and a dynamic sysbus device that wants
+one, a TPM, is refused at plug with the reason.
+
+With virt's 96 sources nothing changes.
+
+This patch is Pin Pen's, licensed GPL-2.0-or-later, as the files it changes.
+
+diff --git a/hw/riscv/virt.c b/hw/riscv/virt.c
+index dceb3ff..90c119e 100644
+--- a/hw/riscv/virt.c
++++ b/hw/riscv/virt.c
+@@ -195,7 +195,7 @@ static void create_fdt_socket_plic(RISCVVirtState *s,
+         platform_bus_add_all_fdt_nodes(ms->fdt, plic_name,
+                                        s->memmap[VIRT_PLATFORM_BUS].base,
+                                        s->memmap[VIRT_PLATFORM_BUS].size,
+-                                       VIRT_PLATFORM_BUS_IRQ);
++                                       s->platform_bus_irq);
+     }
+ }
+ 
+@@ -357,7 +357,7 @@ static void create_fdt_sockets(RISCVVirtState *s,
+         platform_bus_add_all_fdt_nodes(ms->fdt, aplic_name,
+                                        s->memmap[VIRT_PLATFORM_BUS].base,
+                                        s->memmap[VIRT_PLATFORM_BUS].size,
+-                                       VIRT_PLATFORM_BUS_IRQ);
++                                       s->platform_bus_irq);
+     }
+ 
+     riscv_socket_fdt_write_distance_matrix(ms);
+@@ -723,6 +723,30 @@ static void virt_machine_done(Notifier *notifier, void *data)
+     }
+ }
+ 
++/*
++ * The platform bus's lines: 64 to 95 while the irqchip's sources reach them,
++ * else from 40, past the IOMMU's, to the count less one, at most
++ * VIRT_PLATFORM_BUS_NUM_IRQS, and none with no line free, the bus still
++ * mapping its devices' MMIO. The count less one is the last source of the
++ * PLIC's and of the APLIC's alike.
++ */
++static void virt_place_platform_bus(RISCVVirtState *s)
++{
++    uint32_t last = s->num_sources - 1;
++
++    if (last >= VIRT_PLATFORM_BUS_IRQ + VIRT_PLATFORM_BUS_NUM_IRQS - 1) {
++        s->platform_bus_irq = VIRT_PLATFORM_BUS_IRQ;
++        s->platform_bus_num_irqs = VIRT_PLATFORM_BUS_NUM_IRQS;
++    } else if (last >= VIRT_PLATFORM_BUS_LOW_IRQ) {
++        s->platform_bus_irq = VIRT_PLATFORM_BUS_LOW_IRQ;
++        s->platform_bus_num_irqs = MIN(last - VIRT_PLATFORM_BUS_LOW_IRQ + 1,
++                                       VIRT_PLATFORM_BUS_NUM_IRQS);
++    } else {
++        s->platform_bus_irq = VIRT_PLATFORM_BUS_LOW_IRQ;
++        s->platform_bus_num_irqs = 0;
++    }
++}
++
+ static void virt_machine_init(MachineState *machine)
+ {
+     RISCVVirtState *s = RISCV_VIRT_MACHINE(machine);
+@@ -924,9 +948,10 @@ static void virt_machine_init(MachineState *machine)
+                    &virt_high_pcie_memmap, &s->memmap[VIRT_PCIE_PIO],
+                    PCIE_IRQ);
+ 
++    virt_place_platform_bus(s);
+     s->platform_bus_dev = riscv_create_platform_bus(mmio_irqchip,
+-        &s->memmap[VIRT_PLATFORM_BUS], VIRT_PLATFORM_BUS_IRQ,
+-        VIRT_PLATFORM_BUS_NUM_IRQS);
++        &s->memmap[VIRT_PLATFORM_BUS], s->platform_bus_irq,
++        s->platform_bus_num_irqs);
+ 
+     serial_mm_init(system_memory, s->memmap[VIRT_UART0].base,
+         0, qdev_get_gpio_in(mmio_irqchip, UART0_IRQ), 399193,
+@@ -1119,6 +1144,14 @@ static void virt_machine_device_plug_cb(const HotplugHandler *hotplug_dev,
+         MachineClass *mc = MACHINE_GET_CLASS(s);
+ 
+         if (device_is_dynamic_sysbus(mc, dev)) {
++            if (!s->platform_bus_num_irqs &&
++                sysbus_has_irq(SYS_BUS_DEVICE(dev), 0)) {
++                error_setg(errp, "%s needs a platform bus line, and the "
++                           "irqchip's %d sources leave none free from %u",
++                           object_get_typename(OBJECT(dev)), s->num_sources,
++                           s->platform_bus_irq);
++                return;
++            }
+             platform_bus_link_device(PLATFORM_BUS_DEVICE(s->platform_bus_dev),
+                                      SYS_BUS_DEVICE(dev));
+         }
+diff --git a/include/hw/riscv/virt.h b/include/hw/riscv/virt.h
+index 6e4fbf4..3a8037b 100644
+--- a/include/hw/riscv/virt.h
++++ b/include/hw/riscv/virt.h
+@@ -66,6 +66,8 @@ struct RISCVVirtState {
+     OnOffAuto iommu_sys;
+     uint16_t pci_iommu_bdf;
+     uint16_t num_sources;
++    uint32_t platform_bus_irq;
++    uint32_t platform_bus_num_irqs;
+ };
+ 
+ enum {
+@@ -101,6 +103,7 @@ enum {
+     VIRTIO_COUNT = 8,
+     PCIE_IRQ = 0x20, /* 32 to 35 */
+     IOMMU_SYS_IRQ = 0x24, /* 36-39 */
++    VIRT_PLATFORM_BUS_LOW_IRQ = 40, /* 40 up, with fewer sources than 96 */
+     VIRT_PLATFORM_BUS_IRQ = 64, /* 64 to 95 */
+ };
+ 

@@ -1,0 +1,163 @@
+Subject: target/riscv/kvm: Make the AIA device once and read its identities
+
+kvm_riscv_aia_create() makes the in-kernel AIA device and sets its mode
+before it writes virt's counts, and virt calls it only after making its own
+AIA devices with fixed counts, so a machine can't size its irqchip to the
+host before KVM refuses the size. A host's IMSIC may offer a guest fewer
+interrupt identities than virt's 255: the SpacemiT K3's guest files hold 63,
+and KVM refuses a count at or past that limit plus one.
+
+Move the device's making and its mode into kvm_riscv_aia_fd(), which keeps
+the device for kvm_riscv_aia_create(), and add kvm_riscv_aia_host_ids(),
+which reads KVM_DEV_RISCV_AIA_CONFIG_IDS from it: a fresh device holds the
+most identities the host allows a guest, so a machine can read it before it
+makes its irqchips.
+
+The mode is read and kept as a uint32_t, the attribute's width, where it was
+read into an uninitialized uint64_t and kept in an int.
+
+This patch is Pin Pen's, licensed GPL-2.0-or-later, as the files it changes.
+
+diff --git a/target/riscv/kvm/kvm-cpu.c b/target/riscv/kvm/kvm-cpu.c
+index 32f18a1..8a245fd 100644
+--- a/target/riscv/kvm/kvm-cpu.c
++++ b/target/riscv/kvm/kvm-cpu.c
+@@ -1884,9 +1884,10 @@ void kvm_riscv_set_irq(RISCVCPU *cpu, int irq, int level)
+     }
+ }
+ 
+-static int aia_mode;
++static uint32_t aia_mode;
++static int aia_device_fd = -1;
+ 
+-static const char *kvm_aia_mode_str(uint64_t mode)
++static const char *kvm_aia_mode_str(uint32_t mode)
+ {
+     switch (mode) {
+     case KVM_DEV_RISCV_AIA_MODE_EMUL:
+@@ -1930,28 +1931,28 @@ void kvm_arch_accel_class_init(ObjectClass *oc)
+                                     "auto");
+ }
+ 
+-void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
+-                          uint32_t socket_count, uint64_t group_shift,
+-                          uint64_t aia_irq_num, uint64_t aia_msi_num,
+-                          uint64_t aplic_base, uint64_t imsic_base,
+-                          uint64_t guest_num)
++/*
++ * The in-kernel AIA device, made and its mode set on the first call, then
++ * kept, so that a machine can read the device before it is configured.
++ */
++static int kvm_riscv_aia_fd(void)
+ {
+-    int ret, i;
+-    int aia_fd = -1;
+-    uint64_t default_aia_mode;
+-    uint64_t max_hart_per_socket = 0;
+-    uint64_t socket, base_hart, hart_count, socket_imsic_base, imsic_addr;
+-    uint64_t socket_bits, hart_bits, guest_bits;
+-    uint64_t max_group_id;
++    uint32_t default_aia_mode;
++    int ret;
++
++    if (aia_device_fd >= 0) {
++        return aia_device_fd;
++    }
+ 
+-    aia_fd = kvm_create_device(kvm_state, KVM_DEV_TYPE_RISCV_AIA, false);
++    aia_device_fd = kvm_create_device(kvm_state, KVM_DEV_TYPE_RISCV_AIA,
++                                      false);
+ 
+-    if (aia_fd < 0) {
++    if (aia_device_fd < 0) {
+         error_report("Unable to create in-kernel irqchip");
+         exit(1);
+     }
+ 
+-    ret = kvm_device_access(aia_fd, KVM_DEV_RISCV_AIA_GRP_CONFIG,
++    ret = kvm_device_access(aia_device_fd, KVM_DEV_RISCV_AIA_GRP_CONFIG,
+                             KVM_DEV_RISCV_AIA_CONFIG_MODE,
+                             &default_aia_mode, false, NULL);
+     if (ret < 0) {
+@@ -1960,7 +1961,7 @@ void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
+     }
+ 
+     if (default_aia_mode != aia_mode) {
+-        ret = kvm_device_access(aia_fd, KVM_DEV_RISCV_AIA_GRP_CONFIG,
++        ret = kvm_device_access(aia_device_fd, KVM_DEV_RISCV_AIA_GRP_CONFIG,
+                                 KVM_DEV_RISCV_AIA_CONFIG_MODE,
+                                 &aia_mode, true, NULL);
+         if (ret < 0) {
+@@ -1974,6 +1975,37 @@ void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
+         }
+     }
+ 
++    return aia_device_fd;
++}
++
++uint32_t kvm_riscv_aia_host_ids(void)
++{
++    uint32_t ids;
++    int ret;
++
++    ret = kvm_device_access(kvm_riscv_aia_fd(), KVM_DEV_RISCV_AIA_GRP_CONFIG,
++                            KVM_DEV_RISCV_AIA_CONFIG_IDS, &ids, false, NULL);
++    if (ret < 0) {
++        error_report("KVM AIA: failed to get number of msi");
++        exit(1);
++    }
++
++    return ids;
++}
++
++void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
++                          uint32_t socket_count, uint64_t group_shift,
++                          uint64_t aia_irq_num, uint64_t aia_msi_num,
++                          uint64_t aplic_base, uint64_t imsic_base,
++                          uint64_t guest_num)
++{
++    int ret, i;
++    int aia_fd = kvm_riscv_aia_fd();
++    uint64_t max_hart_per_socket = 0;
++    uint64_t socket, base_hart, hart_count, socket_imsic_base, imsic_addr;
++    uint64_t socket_bits, hart_bits, guest_bits;
++    uint64_t max_group_id;
++
+     /*
+      * Skip APLIC creation in KVM if we're running split mode.
+      * This is done by leaving KVM_DEV_RISCV_AIA_CONFIG_SRCS
+diff --git a/target/riscv/kvm/kvm-stub.c b/target/riscv/kvm/kvm-stub.c
+index f929161..019f851 100644
+--- a/target/riscv/kvm/kvm-stub.c
++++ b/target/riscv/kvm/kvm-stub.c
+@@ -9,6 +9,11 @@
+ #include "qemu/osdep.h"
+ #include "target/riscv/kvm/kvm_riscv.h"
+ 
++uint32_t kvm_riscv_aia_host_ids(void)
++{
++    g_assert_not_reached();
++}
++
+ void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
+                           uint32_t socket_count, uint64_t group_shift,
+                           uint64_t aia_irq_num, uint64_t aia_msi_num,
+diff --git a/target/riscv/kvm/kvm_riscv.h b/target/riscv/kvm/kvm_riscv.h
+index bad78e2..d5c71ce 100644
+--- a/target/riscv/kvm/kvm_riscv.h
++++ b/target/riscv/kvm/kvm_riscv.h
+@@ -31,6 +31,14 @@ void kvm_riscv_reset_vcpu(RISCVCPU *cpu);
+  * @level: %0 to clear the interrupt, non-zero to set it.
+  */
+ void kvm_riscv_set_irq(RISCVCPU *cpu, int irq, int level);
++/**
++ * kvm_riscv_aia_host_ids:
++ *
++ * Returns the interrupt identities the in-kernel AIA device holds, which on
++ * a fresh device are the most the host's IMSIC allows a guest. The device is
++ * made on the first call and kept for kvm_riscv_aia_create().
++ */
++uint32_t kvm_riscv_aia_host_ids(void);
+ void kvm_riscv_aia_create(const RISCVAIASocket *sockets,
+                           uint32_t socket_count, uint64_t group_shift,
+                           uint64_t aia_irq_num, uint64_t aia_msi_num,

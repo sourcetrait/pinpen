@@ -1,0 +1,33 @@
+Subject: hw/core/platform-bus: Realize a bus with no interrupt lines
+
+A platform bus made with num_irqs 0 crashes at realize. bitmap_new()
+answers NULL for an empty bitmap, and the refresh of the used lines then
+writes a whole word through it, bitmap_zero() taking its one-word path for
+any count up to a long's bits, zero among them.
+
+Skip the refresh when the bus has no lines. Such a bus still maps its
+devices' MMIO regions, and a device that wants a line on it is refused at
+link by the bus's "Can not fit IRQ line", find_next_zero_bit() answering the
+empty size before it reads the bitmap.
+
+No machine makes such a bus today; riscv virt will when its irqchip's
+sources leave its platform bus no line.
+
+This patch is Pin Pen's, licensed LGPL-2.1-or-later, as the file it changes.
+
+diff --git a/hw/core/platform-bus.c b/hw/core/platform-bus.c
+index 16d0ecc..fd81934 100644
+--- a/hw/core/platform-bus.c
++++ b/hw/core/platform-bus.c
+@@ -100,6 +100,11 @@ static void platform_bus_count_irqs(SysBusDevice *sbdev, void *opaque)
+  */
+ static void plaform_bus_refresh_irqs(PlatformBusDevice *pbus)
+ {
++    /* A bus with no lines has no bitmap, which bitmap_zero() would write */
++    if (!pbus->num_irqs) {
++        return;
++    }
++
+     bitmap_zero(pbus->used_irqs, pbus->num_irqs);
+     foreach_dynamic_sysbus_device(platform_bus_count_irqs, pbus);
+ }

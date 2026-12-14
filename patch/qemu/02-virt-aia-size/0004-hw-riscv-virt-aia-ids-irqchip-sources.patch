@@ -1,0 +1,383 @@
+Subject: hw/riscv/virt: Add aia-ids and irqchip-sources properties
+
+virt fixes its IMSIC files at 255 interrupt identities and its irqchip at 96
+sources. Under KVM's in-kernel AIA, KVM refuses a count at or past the host
+IMSIC's guest identities plus one, so on a host with fewer, the SpacemiT K3's
+63 among them, aia=aplic-imsic fails at start with "KVM AIA: failed to set
+number of input irq lines", and with kernel-irqchip=split with "failed to
+set number of msi".
+
+Add two machine properties: aia-ids, each IMSIC file's identities with
+aia=aplic-imsic, 63 to 2047 and one less than a multiple of 64; and
+irqchip-sources, the irqchip's sources, 1 to 1023, the APLIC's 1 to the count
+and the PLIC's 1 to the count less one. Every site that used the constants
+reads them: the device tree, the irqchips, KVM's AIA, and ACPI's MADT.
+
+Each is resolved at init before any irqchip is made. Under KVM's in-kernel
+AIA, aia-ids left unset takes the host's count, read from the in-kernel
+device, and with the APLIC in the kernel too, irqchip-sources left unset
+takes the lesser of 96 and aia-ids; elsewhere they keep 255 and 96. A count
+past KVM's, sources past the identities with the in-kernel APLIC, aia-ids
+without aplic-imsic, and a source count that leaves out a source virt wires
+are refused before KVM is asked.
+
+This patch is Pin Pen's, licensed GPL-2.0-or-later, as the files it changes.
+
+diff --git a/hw/riscv/virt-acpi-build.c b/hw/riscv/virt-acpi-build.c
+index 4565359..6e8a9f5 100644
+--- a/hw/riscv/virt-acpi-build.c
++++ b/hw/riscv/virt-acpi-build.c
+@@ -576,9 +576,9 @@ static void build_madt(GArray *table_data,
+         build_append_int_noprefix(table_data, 0, 1);        /* Reserved */
+         build_append_int_noprefix(table_data, 0, 4);        /* Flags */
+         /* Number of supervisor mode Interrupt Identities */
+-        build_append_int_noprefix(table_data, VIRT_IRQCHIP_NUM_MSIS, 2);
++        build_append_int_noprefix(table_data, s->aia_ids, 2);
+         /* Number of guest mode Interrupt Identities */
+-        build_append_int_noprefix(table_data, VIRT_IRQCHIP_NUM_MSIS, 2);
++        build_append_int_noprefix(table_data, s->aia_ids, 2);
+         /* Guest Index Bits */
+         build_append_int_noprefix(table_data, guest_index_bits, 1);
+         /* Hart Index Bits */
+@@ -610,7 +610,7 @@ static void build_madt(GArray *table_data,
+                 build_append_int_noprefix(table_data, 0, 2);
+             }
+             /* Total External Interrupt Sources Supported */
+-            build_append_int_noprefix(table_data, VIRT_IRQCHIP_NUM_SOURCES, 2);
++            build_append_int_noprefix(table_data, s->num_sources, 2);
+             /* Global System Interrupt Base */
+             build_append_int_noprefix(table_data, gsi_base, 4);
+             /* APLIC Address */
+@@ -624,15 +624,14 @@ static void build_madt(GArray *table_data,
+         for (socket = 0; socket < riscv_socket_count(ms); socket++) {
+             aplic_addr = s->memmap[VIRT_PLIC].base +
+                          s->memmap[VIRT_PLIC].size * socket;
+-            gsi_base = VIRT_IRQCHIP_NUM_SOURCES * socket;
++            gsi_base = s->num_sources * socket;
+             build_append_int_noprefix(table_data, 0x1B, 1);   /* Type */
+             build_append_int_noprefix(table_data, 36, 1);     /* Length */
+             build_append_int_noprefix(table_data, 1, 1);      /* Version */
+             build_append_int_noprefix(table_data, socket, 1); /* PLIC ID */
+             build_append_int_noprefix(table_data, 0, 8);      /* Hardware ID */
+             /* Total External Interrupt Sources Supported */
+-            build_append_int_noprefix(table_data,
+-                                      VIRT_IRQCHIP_NUM_SOURCES - 1, 2);
++            build_append_int_noprefix(table_data, s->num_sources - 1, 2);
+             build_append_int_noprefix(table_data, 0, 2);     /* Max Priority */
+             build_append_int_noprefix(table_data, 0, 4);     /* Flags */
+             /* PLIC Size */
+diff --git a/hw/riscv/virt.c b/hw/riscv/virt.c
+index 90c119e..b2d8cd7 100644
+--- a/hw/riscv/virt.c
++++ b/hw/riscv/virt.c
+@@ -58,7 +58,9 @@
+ #include "hw/pci-host/gpex.h"
+ #include "hw/display/ramfb.h"
+ #include "hw/acpi/aml-build.h"
++#include "qapi/qapi-builtin-type-infos.h"
+ #include "qapi/qapi-type-infos-common.h"
++#include "qapi/visitor.h"
+ #include "hw/virtio/virtio-iommu.h"
+ #include "hw/uefi/var-service-api.h"
+ 
+@@ -188,7 +190,7 @@ static void create_fdt_socket_plic(RISCVVirtState *s,
+                           plic_phandles[socket], FDT_PLIC_INT_CELLS,
+                           FDT_PLIC_ADDR_CELLS, plic_cells,
+                           cells_length * sizeof(uint32_t),
+-                          VIRT_IRQCHIP_NUM_SOURCES - 1,
++                          s->num_sources - 1,
+                           numa_enabled, socket);
+ 
+     if (!socket) {
+@@ -283,7 +285,7 @@ static void create_fdt_sockets(RISCVVirtState *s,
+             .imsic_m_base = !kvm_enabled() ? s->memmap[VIRT_IMSIC_M].base : 0,
+             .imsic_s_base = s->memmap[VIRT_IMSIC_S].base,
+             .imsic_group_max_size = VIRT_IMSIC_GROUP_MAX_SIZE,
+-            .irqchip_num_msis = VIRT_IRQCHIP_NUM_MSIS,
++            .irqchip_num_msis = s->aia_ids,
+             .aia_guests = s->aia_guests
+         };
+ 
+@@ -299,7 +301,7 @@ static void create_fdt_sockets(RISCVVirtState *s,
+         aplic_props.socket = 0;
+         aplic_props.num_harts = ms->smp.cpus;
+         aplic_props.numa_enabled = numa_enabled;
+-        aplic_props.irqchip_num_sources = VIRT_IRQCHIP_NUM_SOURCES;
++        aplic_props.irqchip_num_sources = s->num_sources;
+         aplic_props.aia_type = s->aia_type;
+     }
+ 
+@@ -564,7 +566,8 @@ static FWCfgState *create_fw_cfg(const MachineState *ms, hwaddr base)
+ }
+ 
+ static DeviceState *virt_create_plic(const MemMapEntry *memmap, int socket,
+-                                     int base_hartid, int hart_count)
++                                     int base_hartid, int hart_count,
++                                     uint16_t num_sources)
+ {
+     g_autofree char *plic_hart_config = NULL;
+ 
+@@ -576,7 +579,7 @@ static DeviceState *virt_create_plic(const MemMapEntry *memmap, int socket,
+              get_system_memory(),
+              memmap[VIRT_PLIC].base + socket * memmap[VIRT_PLIC].size,
+              plic_hart_config, hart_count, base_hartid,
+-             VIRT_IRQCHIP_NUM_SOURCES,
++             num_sources,
+              ((1U << VIRT_IRQCHIP_NUM_PRIO_BITS) - 1),
+              VIRT_PLIC_PRIORITY_BASE, VIRT_PLIC_PENDING_BASE,
+              VIRT_PLIC_ENABLE_BASE, VIRT_PLIC_ENABLE_STRIDE,
+@@ -747,6 +750,68 @@ static void virt_place_platform_bus(RISCVVirtState *s)
+     }
+ }
+ 
++/*
++ * The irqchip's counts resolved before any irqchip is made. A count a launch
++ * leaves unset takes the host's under KVM's in-kernel AIA, else virt's
++ * default; each is held to KVM's limits and to the sources virt wires.
++ */
++static void virt_size_irqchips(RISCVVirtState *s)
++{
++    bool iommu_sys = virt_is_iommu_sys_enabled(s);
++    bool plic = s->aia_type == VIRT_AIA_TYPE_NONE;
++    int last_wired, min_sources;
++
++    if (s->aia_ids && s->aia_type != VIRT_AIA_TYPE_APLIC_IMSIC) {
++        error_report("aia-ids is only available with aia=aplic-imsic");
++        exit(1);
++    }
++
++    if (kvm_enabled() && virt_use_kvm_aia_aplic_imsic(s->aia_type)) {
++        uint32_t host_ids = kvm_riscv_aia_host_ids();
++
++        if (!s->aia_ids) {
++            s->aia_ids = host_ids;
++        } else if (s->aia_ids > host_ids) {
++            error_report("aia-ids=%u is past the %u interrupt identities "
++                         "KVM's AIA allows a guest on this host",
++                         s->aia_ids, host_ids);
++            exit(1);
++        }
++
++        /* KVM's in-kernel APLIC takes no more sources than identities */
++        if (!virt_use_emulated_aplic(s->aia_type)) {
++            if (!s->num_sources) {
++                s->num_sources = MIN(VIRT_IRQCHIP_NUM_SOURCES, s->aia_ids);
++            } else if (s->num_sources > s->aia_ids) {
++                error_report("irqchip-sources=%d is past aia-ids=%u, and "
++                             "KVM's in-kernel APLIC takes no more sources "
++                             "than identities", s->num_sources, s->aia_ids);
++                exit(1);
++            }
++        }
++    }
++
++    if (!s->aia_ids) {
++        s->aia_ids = VIRT_IRQCHIP_NUM_MSIS;
++    }
++    if (!s->num_sources) {
++        s->num_sources = VIRT_IRQCHIP_NUM_SOURCES;
++    }
++
++    /* The APLIC's sources are 1 to the count, the PLIC's 1 to one less */
++    last_wired = iommu_sys ? IOMMU_SYS_IRQ + RISCV_IOMMU_INTR_COUNT - 1 :
++                             PCIE_IRQ + PCI_NUM_PINS - 1;
++    min_sources = plic ? last_wired + 1 : last_wired;
++    if (s->num_sources < min_sources) {
++        error_report("irqchip-sources=%d leaves out source %d, which virt "
++                     "wires to %s; the %s takes at least %d",
++                     s->num_sources, last_wired,
++                     iommu_sys ? "the IOMMU" : "PCIe",
++                     plic ? "PLIC" : "APLIC", min_sources);
++        exit(1);
++    }
++}
++
+ static void virt_machine_init(MachineState *machine)
+ {
+     RISCVVirtState *s = RISCV_VIRT_MACHINE(machine);
+@@ -770,6 +835,8 @@ static void virt_machine_init(MachineState *machine)
+         exit(1);
+     }
+ 
++    virt_size_irqchips(s);
++
+     /* Initialize sockets */
+     mmio_irqchip = virtio_irqchip = pcie_irqchip = NULL;
+     for (i = 0; i < socket_count; i++) {
+@@ -849,7 +916,8 @@ static void virt_machine_init(MachineState *machine)
+         /* Per-socket interrupt controller */
+         if (s->aia_type == VIRT_AIA_TYPE_NONE) {
+             s->irqchip[i] = virt_create_plic(s->memmap, i,
+-                                             base_hartid, hart_count);
++                                             base_hartid, hart_count,
++                                             s->num_sources);
+         } else {
+             bool msimode = s->aia_type == VIRT_AIA_TYPE_APLIC_IMSIC;
+             int imsic_bits = imsic_num_bits(s->aia_guests + 1);
+@@ -863,7 +931,7 @@ static void virt_machine_init(MachineState *machine)
+                                              &s->memmap[VIRT_IMSIC_M],
+                                              &s->memmap[VIRT_IMSIC_S],
+                                              i, base_hartid, hart_count,
+-                                             VIRT_IRQCHIP_NUM_MSIS,
++                                             s->aia_ids,
+                                              VIRT_IRQCHIP_NUM_PRIO_BITS);
+         }
+ 
+@@ -892,7 +960,7 @@ static void virt_machine_init(MachineState *machine)
+ 
+         kvm_riscv_aia_create(aia_sockets, socket_count,
+                              IMSIC_MMIO_GROUP_MIN_SHIFT,
+-                             VIRT_IRQCHIP_NUM_SOURCES, VIRT_IRQCHIP_NUM_MSIS,
++                             s->num_sources, s->aia_ids,
+                              s->memmap[VIRT_APLIC_S].base,
+                              s->memmap[VIRT_IMSIC_S].base,
+                              s->aia_guests);
+@@ -1017,7 +1085,6 @@ static void virt_machine_instance_init(Object *obj)
+     s->oem_table_id = g_strndup(ACPI_BUILD_APPNAME8, 8);
+     s->acpi = ON_OFF_AUTO_AUTO;
+     s->iommu_sys = ON_OFF_AUTO_AUTO;
+-    s->num_sources = VIRT_IRQCHIP_NUM_SOURCES;
+ }
+ 
+ static char *virt_get_aia_guests(Object *obj, Error **errp)
+@@ -1039,6 +1106,70 @@ static void virt_set_aia_guests(Object *obj, const char *val, Error **errp)
+     }
+ }
+ 
++static void virt_get_aia_ids(Object *obj, Visitor *v, const char *name,
++                             void *opaque, Error **errp)
++{
++    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
++    uint32_t value = s->aia_ids;
++
++    visit_type_uint32(v, name, &value, errp);
++}
++
++static void virt_set_aia_ids(Object *obj, Visitor *v, const char *name,
++                             void *opaque, Error **errp)
++{
++    ERRP_GUARD();
++    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
++    uint32_t value;
++
++    if (!visit_type_uint32(v, name, &value, errp)) {
++        return;
++    }
++
++    if (value < VIRT_IRQCHIP_MIN_MSIS || value > VIRT_IRQCHIP_MAX_MSIS ||
++        (value & VIRT_IRQCHIP_MIN_MSIS) != VIRT_IRQCHIP_MIN_MSIS) {
++        error_setg(errp, "Invalid aia-ids %u", value);
++        error_append_hint(errp, "An IMSIC interrupt file holds %d to %d "
++                          "identities, one less than a multiple of 64.\n",
++                          VIRT_IRQCHIP_MIN_MSIS, VIRT_IRQCHIP_MAX_MSIS);
++        return;
++    }
++
++    s->aia_ids = value;
++}
++
++static void virt_get_irqchip_sources(Object *obj, Visitor *v,
++                                     const char *name, void *opaque,
++                                     Error **errp)
++{
++    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
++    uint32_t value = s->num_sources;
++
++    visit_type_uint32(v, name, &value, errp);
++}
++
++static void virt_set_irqchip_sources(Object *obj, Visitor *v,
++                                     const char *name, void *opaque,
++                                     Error **errp)
++{
++    ERRP_GUARD();
++    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
++    uint32_t value;
++
++    if (!visit_type_uint32(v, name, &value, errp)) {
++        return;
++    }
++
++    if (value < 1 || value > VIRT_IRQCHIP_MAX_SOURCES) {
++        error_setg(errp, "Invalid irqchip-sources %u", value);
++        error_append_hint(errp, "The irqchip takes 1 to %d interrupt "
++                          "sources.\n", VIRT_IRQCHIP_MAX_SOURCES);
++        return;
++    }
++
++    s->num_sources = value;
++}
++
+ static char *virt_get_aia(Object *obj, Error **errp)
+ {
+     RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
+@@ -1138,6 +1269,7 @@ virt_machine_get_hotplug_handler(MachineState *machine, DeviceState *dev)
+ static void virt_machine_device_plug_cb(const HotplugHandler *hotplug_dev,
+                                         DeviceState *dev, Error **errp)
+ {
++    ERRP_GUARD();
+     RISCVVirtState *s = RISCV_VIRT_MACHINE(hotplug_dev);
+ 
+     if (s->platform_bus_dev) {
+@@ -1150,6 +1282,8 @@ static void virt_machine_device_plug_cb(const HotplugHandler *hotplug_dev,
+                            "irqchip's %d sources leave none free from %u",
+                            object_get_typename(OBJECT(dev)), s->num_sources,
+                            s->platform_bus_irq);
++                error_append_hint(errp, "irqchip-sources past %u frees one.\n",
++                                  s->platform_bus_irq);
+                 return;
+             }
+             platform_bus_link_device(PLATFORM_BUS_DEVICE(s->platform_bus_dev),
+@@ -1222,6 +1356,30 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
+         object_class_property_set_description(oc, "aia-guests", str);
+     }
+ 
++    object_class_property_add(oc, "aia-ids", "uint32", &uint32_type_info,
++                              virt_get_aia_ids, virt_set_aia_ids,
++                              NULL, NULL);
++    object_class_property_set_description(oc, "aia-ids",
++                                          "Set the interrupt identities of "
++                                          "each IMSIC interrupt file with "
++                                          "aia=aplic-imsic, 63 to 2047 and "
++                                          "one less than a multiple of 64. "
++                                          "Defaults to the host's count "
++                                          "under KVM's in-kernel AIA, "
++                                          "else 255.");
++
++    object_class_property_add(oc, "irqchip-sources", "uint32",
++                              &uint32_type_info, virt_get_irqchip_sources,
++                              virt_set_irqchip_sources, NULL, NULL);
++    object_class_property_set_description(oc, "irqchip-sources",
++                                          "Set the interrupt sources of the "
++                                          "irqchip, 1 to 1023: the APLIC's "
++                                          "are 1 to the count, the PLIC's "
++                                          "1 to the count less one. "
++                                          "Defaults to the lesser of 96 and "
++                                          "aia-ids under KVM's in-kernel "
++                                          "APLIC, else 96.");
++
+     object_class_property_add_enum(oc, "acpi", "OnOffAuto",
+                                    &OnOffAuto_type_info, virt_get_acpi,
+                                    virt_set_acpi);
+diff --git a/include/hw/riscv/virt.h b/include/hw/riscv/virt.h
+index 3a8037b..a44b936 100644
+--- a/include/hw/riscv/virt.h
++++ b/include/hw/riscv/virt.h
+@@ -66,6 +66,7 @@ struct RISCVVirtState {
+     OnOffAuto iommu_sys;
+     uint16_t pci_iommu_bdf;
+     uint16_t num_sources;
++    uint32_t aia_ids;
+     uint32_t platform_bus_irq;
+     uint32_t platform_bus_num_irqs;
+ };
+@@ -111,6 +112,9 @@ enum {
+ 
+ #define VIRT_IRQCHIP_NUM_MSIS 255
+ #define VIRT_IRQCHIP_NUM_SOURCES 96
++#define VIRT_IRQCHIP_MIN_MSIS 63
++#define VIRT_IRQCHIP_MAX_MSIS 2047
++#define VIRT_IRQCHIP_MAX_SOURCES 1023
+ #define VIRT_IRQCHIP_NUM_PRIO_BITS 3
+ #define VIRT_IRQCHIP_MAX_GUESTS_BITS 3
+ #define VIRT_IRQCHIP_MAX_GUESTS ((1U << VIRT_IRQCHIP_MAX_GUESTS_BITS) - 1U)
