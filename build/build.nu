@@ -769,8 +769,12 @@ def lay-input [
             error make {msg: $'the install holds a link optzst refuses: (relative $link $tree) -> ($target)'}
         }
     }
+    let all_dep_files: list<string> = ($built.files | each {|dep| $dep.files } | flatten)
+    let wanted: list<string> = (if ($all_dep_files | is-empty) { [] } else {
+        dep-sonames $tree $built.prefix $all_dep_files
+    })
     for dep in $built.files {
-        lay-dep-tar $input $optzst $built.prefix $dep
+        lay-dep-tar $input $optzst $built.prefix $dep $wanted
     }
     let tomls: list<string> = (['package.toml' 'qemu.package.toml'] ++ ($dep_tars | each {|tar| $'($tar).package.toml' }))
     for toml in $tomls {
@@ -782,38 +786,121 @@ def lay-input [
     | save --raw --force ($OUT | path join 'build.nuon')
 }
 
+# A file's own NEEDED entries.
+def needed [file: path]: nothing -> list<string> {
+    ^readelf -d $file
+    | complete
+    | get stdout
+    | lines
+    | parse --regex '\(NEEDED\).*\[(?<name>.+)\]'
+    | get name
+}
+
+# A dep file's path under the prefix's libraries, lib64/, lib/, and
+# lib/x86_64-linux-gnu/ folded into one lib/; a file outside them keeps its
+# path from the prefix.
+def dep-rest [file: path, prefix: path]: nothing -> string {
+    relative $file $prefix
+    | str replace --regex '^lib/x86_64-linux-gnu/' ''
+    | str replace --regex '^lib(64)?/' ''
+}
+
+# Whether a dep file is a shared object by its name.
+def is-shared-object [file: path]: nothing -> bool {
+    ($file | path basename) =~ '\.so(\.[0-9]+)*$'
+}
+
+# Whether a dep file is a plugin: a shared object in a directory of the
+# prefix's libraries, which its library opens by name, never by a NEEDED entry.
+def is-dep-plugin [file: path, prefix: path]: nothing -> bool {
+    let rest: string = (dep-rest $file $prefix)
+    (
+        (is-shared-object $file)
+        and ($rest != (relative $file $prefix))
+        and ($rest | str contains '/')
+        and (($file | path type) == 'file')
+    )
+}
+
+# The sonames the package loads from its deps: those QEMU's programs and
+# modules and the deps' plugins name in their NEEDED entries, and in turn those
+# each such dep object names, to a fixed point.
+def dep-sonames [tree: path, prefix: path, files: list<string>]: nothing -> list<string> {
+    let own: list<path> = (
+        (glob ($tree | path join 'bin' '*'))
+        ++ (glob ($tree | path join 'libexec' '*'))
+        ++ (glob ($tree | path join 'lib' 'qemu' '*.so'))
+        | where {|file| is-elf $file }
+    )
+    let plugins: list<path> = ($files | where {|file| is-dep-plugin $file $prefix })
+    mut wanted: list<string> = ($own ++ $plugins | each {|file| needed $file } | flatten | uniq)
+    mut walked: list<string> = []
+    loop {
+        let seen: list<string> = $walked
+        let next: list<string> = ($wanted | where {|name| $name not-in $seen })
+        if ($next | is-empty) { break }
+        for name in $next {
+            $walked = ($walked | append $name)
+            for file in ($files | where {|file| ($file | path basename) == $name }) {
+                $wanted = ($wanted | append (needed ($file | path expand)) | uniq)
+            }
+        }
+    }
+    $wanted
+}
+
 # A dep's tar, qemu-<dep>, laid over qemu.tar's ./qemu/lib/: the shared
-# objects and links its install added to the prefix, its lib64/, lib/, and
-# lib/x86_64-linux-gnu/ folded into lib/, a plugin directory kept, and its
-# license text from its submodule under qemu/share/doc/<dep>/, its toml's
-# source, which optzst keeps in package.tar and lays out nowhere.
+# objects the package loads from it, each soname something names with the
+# file it links to, and its plugin directory, which it opens by name, its
+# lib64/, lib/, and lib/x86_64-linux-gnu/ folded into lib/; and its license
+# text from its submodule under qemu/share/doc/<dep>/, its toml's source,
+# which optzst keeps in package.tar and lays out nowhere. Development links
+# and libraries nothing loads are left out.
 def lay-dep-tar [
     input: path
     optzst: path
     prefix: path
     dep: record<dep: string, files: list<string>>
+    wanted: list<string> # the sonames the package loads from its deps
 ]: nothing -> nothing {
     let tar: string = $'qemu-($dep.dep)'
     let tar_root: path = ($input | path join 'tar' $tar)
     let lib: path = ($tar_root | path join 'qemu' 'lib')
+    let canonical: path = ($prefix | path expand)
     mut laid: int = 0
     for file in ($dep.files | sort) {
-        let name: string = ($file | path basename)
-        if not ($name =~ '\.so(\.[0-9]+)*$') { continue }
-        let rest: string = (
-            relative $file $prefix
-            | str replace --regex '^lib/x86_64-linux-gnu/' ''
-            | str replace --regex '^lib(64)?/' ''
-        )
+        if not (is-shared-object $file) { continue }
+        let rest: string = (dep-rest $file $prefix)
         if ($rest == (relative $file $prefix)) {
             error make {msg: $'dep/($dep.dep) installed ($rest) outside the prefix''s libraries'}
         }
+        let plugin: bool = (is-dep-plugin $file $prefix)
+        if (not $plugin) and (($file | path basename) not-in $wanted) { continue }
         mkdir ($lib | path join $rest | path dirname)
-        ^cp -a $file ($lib | path join $rest)
+        if ($file | path type) == 'symlink' {
+            # The soname links straight to its file beside it, as optzst
+            # requires a link to name a file of its own tar.
+            let real: path = ($file | path expand)
+            let real_rest: string = (dep-rest $real $canonical)
+            if ($real_rest | path dirname) != ($rest | path dirname) {
+                error make {msg: $'dep/($dep.dep) links ($rest) to ($real_rest), outside its directory'}
+            }
+            ^cp -a $real ($lib | path join $real_rest)
+            ^ln -sfn ($real | path basename) ($lib | path join $rest)
+        } else {
+            ^cp -a $file ($lib | path join $rest)
+        }
         $laid += 1
     }
     if $laid == 0 {
-        error make {msg: $'dep/($dep.dep) installed no shared object'}
+        error make {msg: $'dep/($dep.dep) installed no shared object the package loads'}
+    }
+    for link in (^find $tar_root -type l | lines) {
+        let target: string = (^readlink $link | str trim)
+        let named: path = ($link | path dirname | path join $target)
+        if ($target | str contains '/') or (($named | path type) != 'file') {
+            error make {msg: $'($tar).tar holds a link optzst refuses: (relative $link $tar_root) -> ($target)'}
+        }
     }
     let toml: record = (open --raw ($optzst | path join $'($tar).package.toml') | from toml)
     let sources: list<string> = (
