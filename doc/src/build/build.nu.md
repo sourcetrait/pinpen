@@ -77,15 +77,16 @@ tars are laid out, the version check runs the install with the prefix's
 libraries on `LD_LIBRARY_PATH`.
 
 A snapshot of the prefix before and after each dep's install records what it
-added. Its tar, `qemu-<dep>.tar`, lays over `qemu.tar`'s `./qemu/lib/` the
-shared objects the package loads from it: the sonames QEMU's programs and
-modules and the deps' plugins name in their NEEDED entries, followed through
-the deps' own to a fixed point, each linked straight to its file, as optzst
-takes a link only to a file of its own tar, and each plugin directory whole,
-which its library opens by name. The prefix's `lib64/`, `lib/`, and
-`lib/x86_64-linux-gnu/` fold into one `lib/`; development links, headers,
-pkg-config files, archives, programs, and libraries nothing loads are left
-out. A dep's license text comes from its submodule into its tar under
+added. Its tar, `qemu-<dep>.tar`, named as optzst names a package, the dep's
+`_` written `-`, as `qemu-rutabaga-gfx.tar`, lays over `qemu.tar`'s
+`./qemu/lib/` the shared objects the package loads from it: the sonames QEMU's
+programs and modules and the deps' plugins name in their NEEDED entries,
+followed through the deps' own to a fixed point, each linked straight to its
+file, as optzst takes a link only to a file of its own tar, and each plugin
+directory whole, which its library opens by name. The prefix's `lib64/`,
+`lib/`, and `lib/x86_64-linux-gnu/` fold into one `lib/`; development links,
+headers, pkg-config files, archives, programs, and libraries nothing loads are
+left out. A dep's license text comes from its submodule into its tar under
 `share/doc/<dep>/`, the source its `<tar>.package.toml` names, which optzst
 keeps in `package.tar` and lays out nowhere.
 

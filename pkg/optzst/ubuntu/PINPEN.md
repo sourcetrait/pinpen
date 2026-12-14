@@ -65,5 +65,5 @@ Third-party projects pinned to one version, each carried in a tar of its own.
   `4fb9f32055d8e001cc9450e92db76fc6fc16804e`, and igvm at
   https://github.com/microsoft/igvm `igvm-v0.5.0`, commit
   `affe163c949c744f88f6d5831bcc4b3c78c4dc1d`, each in a tar of its own laid
-  over `qemu/lib/`: `qemu-rutabaga_gfx.tar` under BSD-3-Clause and
+  over `qemu/lib/`: `qemu-rutabaga-gfx.tar` under BSD-3-Clause and
   `qemu-igvm.tar` under MIT.

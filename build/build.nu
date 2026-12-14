@@ -686,7 +686,7 @@ def lay-input [
     notice: record<line: string, year: string, owner: string>
 ]: nothing -> nothing {
     let variant: string = $'pkg/optzst/($optzst | path basename)'
-    let dep_tars: list<string> = ($built.files | each {|dep| $'qemu-($dep.dep)' })
+    let dep_tars: list<string> = ($built.files | each {|dep| dep-tar-name $dep.dep })
     let tars: list<string> = ($TARS ++ ($dep_tars | each {|tar| $'($tar).tar' }))
     let package: record = (open --raw ($optzst | path join 'package.toml') | from toml)
     let name: string = ($package.name? | default '')
@@ -849,6 +849,12 @@ def dep-sonames [tree: path, prefix: path, files: list<string>]: nothing -> list
     $wanted
 }
 
+# A dep's tar's name, qemu-<dep>, named as optzst names a package, which
+# holds no _: the dep's _ written -, as optzst writes an os's and an arch's.
+def dep-tar-name [dep: string]: nothing -> string {
+    $'qemu-($dep | str replace --all "_" "-")'
+}
+
 # A dep's tar, qemu-<dep>, laid over qemu.tar's ./qemu/lib/: the shared
 # objects the package loads from it, each soname something names with the
 # file it links to, and its plugin directory, which it opens by name, its
@@ -863,7 +869,7 @@ def lay-dep-tar [
     dep: record<dep: string, files: list<string>>
     wanted: list<string> # the sonames the package loads from its deps
 ]: nothing -> nothing {
-    let tar: string = $'qemu-($dep.dep)'
+    let tar: string = (dep-tar-name $dep.dep)
     let tar_root: path = ($input | path join 'tar' $tar)
     let lib: path = ($tar_root | path join 'qemu' 'lib')
     let canonical: path = ($prefix | path expand)

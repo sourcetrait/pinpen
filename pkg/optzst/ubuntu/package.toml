@@ -32,7 +32,7 @@ filename = "pinpen.tar"
 filename = "qemu.tar"
 
 [[tar]]
-filename = "qemu-rutabaga_gfx.tar"
+filename = "qemu-rutabaga-gfx.tar"
 
 [[tar]]
 filename = "qemu-igvm.tar"
