@@ -1,3 +1,8 @@
 [license]
 spdx = "GPL-2.0-only"
 source = "qemu.tar:qemu/share/doc/qemu/COPYING"
+
+[copyright]
+year = 2026
+owner = "Fabrice Bellard and the QEMU Project developers"
+source = "qemu.tar:qemu/share/doc/qemu/COPYRIGHT.txt"

@@ -1,3 +1,5 @@
+name = "pinpen"
+version = "0.0.0-1"
 title = "Pin Pen"
 author = "sourcetrait"
 summary = "Third-party projects pinned to one version, built for each OS and architecture"
@@ -19,3 +21,12 @@ year = 2026
 owner = "Asmov LLC"
 website = "https://asmov.software"
 source = "pinpen.tar:doc/legal/COPYRIGHT.txt"
+
+[doc]
+install = "pinpen.tar:doc/INSTALL.md"
+
+[[tar]]
+filename = "pinpen.tar"
+
+[[tar]]
+filename = "qemu.tar"

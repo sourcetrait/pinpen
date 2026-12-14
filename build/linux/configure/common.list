@@ -26,7 +26,7 @@
 --disable-debug-mutex
 --disable-debug-graph-lock
 --disable-debug-remap
---enable-docs
+--disable-docs
 -Doptimization=2
 --enable-modules
 --enable-relocatable

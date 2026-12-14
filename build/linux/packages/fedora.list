@@ -62,7 +62,6 @@ numactl-devel
 pam-devel
 passt
 patch
-patchelf
 pcre2-static
 pipewire-devel
 pipewire-jack-audio-connection-kit-devel
@@ -72,8 +71,6 @@ pulseaudio-libs-devel
 python3
 python3-pip
 python3-setuptools
-python3-sphinx
-python3-sphinx_rtd_theme
 python3-tomli
 python3-wheel
 qatzip-devel

@@ -47,14 +47,11 @@ ninja
 numactl
 pam
 passt
-patchelf
 pcre2
 python
 python-distlib
 python-pip
 python-setuptools
-python-sphinx
-python-sphinx_rtd_theme
 rdma-core
 rutabaga-ffi
 sdl2

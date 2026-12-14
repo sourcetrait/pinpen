@@ -8,9 +8,9 @@ Pin Pen's build, one nushell script whose parts are its entry points.
 architecture. It builds a one-time image from `build/linux/Containerfile` on
 `--base`, the target's distribution, runs `linux build` in it with Pin Pen
 read-only at `/src`, a work directory beside `--out` at `/work`, and `--out`
-at `/out`, then holds the built tree to running in a container of the bare
-base and in one given the system's set, by `linux check`. Its result is
-`pinpen.tar` in `--out`, the input and `build.nuon`.
+at `/out`, then holds the built tree to running in a container of the base
+given the system's packages `INSTALL.md` names, by `linux check`. Its result
+is `pinpen.tar` in `--out`, the input and `build.nuon`.
 
 The containers take the machine's own nu, the one running `linux`, mounted
 read-only at `/usr/local/bin/nu`: the base needs nothing more than the
@@ -26,13 +26,12 @@ out it is given.
 ## The build
 
 `linux setup` installs a family's list by the base's package manager, dnf for
-Fedora's, apt-get for Debian's, pacman for Arch's. Fedora's installs docs too,
-since a package's license texts may be its docs. An Arch base ships no pacman
-keyring, so the container makes its own, installs the keyring's package first
-where the mirror's is newer, and upgrades the whole system as it installs,
-Arch taking no partial upgrade; pacman's download sandbox is off, rootless
-podman refusing its Landlock ruleset and its switch of user, and each package
-is still held to its signature.
+Fedora's, apt-get for Debian's, pacman for Arch's. An Arch base ships no
+pacman keyring, so the container makes its own, installs the keyring's
+package first where the mirror's is newer, and upgrades the whole system as it
+installs, Arch taking no partial upgrade; pacman's download sandbox is off,
+rootless podman refusing its Landlock ruleset and its switch of user, and each
+package is still held to its signature.
 
 `linux build` copies `pin/qemu` into the work, the stage being read-only,
 holds its `VERSION` to `pin/qemu.ver` by QEMU's numbering, so a submodule
@@ -44,85 +43,59 @@ series of `patch/qemu/`, a directory of patches, in its name's order. QEMU is
 configured with
 `configure/common.list` and the target's own `configure/<family>-<arch>.list`
 under `/opt/pinpen/qemu`, its install relocatable, its modules in
-`lib/qemu/`, and installed into the work, held to its SystemTap tracing,
-`bin/qemu-trace-stap` and each `qemu-system-*`'s three tapsets, which QEMU's
-build leaves out where it finds no `stap`. Its user-mode emulators are built
-again by `configure/static.list`, each installed as
-`bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers
-them given `--qemu-path` and `--qemu-suffix -static`, its own defaults being
+`lib/qemu/`, and no manual built, and installed into the work, held to its
+SystemTap tracing, `bin/qemu-trace-stap` and each `qemu-system-*`'s three
+tapsets, which QEMU's build leaves out where it finds no `stap`. Its user-mode
+emulators are built again by `configure/static.list`, each installed as
+`bin/qemu-<target>-static` beside `qemu-binfmt-conf.sh`, which registers them
+given `--qemu-path` and `--qemu-suffix -static`, its own defaults being
 `/usr/local/bin` and no suffix.
 
-The tree carries in `lib/` every library its programs and modules link, the
-whole dynamic closure, but glibc's own and the system's set: the GPU's stack
-and the audio servers' client libraries, whose drivers and plugins are the
-system's own. Only a module may link one, but `vhost-user-gpu`, whose whole
-work is the GPU's, so QEMU starts where they are absent. A file's libraries
-are walked down its own NEEDED entries by the paths the loader's walk from the
-file gave, never into the system's set, whose own libraries are the system's.
-A library a carried one opens by name is carried with it: SDL3 for
-sdl2-compat, NSS's softoken and freebl for libcacard, and libvdeplug's plugins
-in `lib/vdeplug/`, since libvdeplug looks for them in its own directory's
-`vdeplug/`. patchelf sets each run path, a program's `$ORIGIN/../lib`, a
-module's `$ORIGIN/..`, and a library's `$ORIGIN`, and every file's NEEDED
-entries are then held to the tree.
-
-Each package a carried or statically linked library comes from lays its
-license texts in `share/licenses/<package>/`. A Fedora package's are its own,
-then those of its source package's other packages, then their docs named for a
-license, then its upstream source's, from its source package's tarballs, as
-libbpf, which ships none, needs.
-
-An Arch package's are its files under `/usr/share/licenses/`, its docs named
-for a license, as lzo's `COPYING`, and the SPDX texts of the identifiers its
-license field names; a legacy identifier, a bare `GPL`, names no text. Where
-these find none, its upstream source's: Arch builds each package from its
-packaging repository's PKGBUILD, whose `.SRCINFO` lists the sources already
-expanded, so the repository, named by the package's base, is read at the tag
-of the version installed, the epoch's colon a dash in a tag, and the RISC-V
-port, which adds a fraction to a rebuild's release, is read at the tag without
-it. Each source is fetched and unpacked as makepkg would: a URL by curl, an
-archive by bsdtar, a git source cloned at its tag or commit, its `?signed`,
-makepkg's call to verify the ref, dropped from the fragment as from the URL. A
-source upstream fails to give, a git host gone among the causes, comes from
-Arch's source tarball, `makepkg --allsource`'s, which holds each fetched source
-and a git source's bare copy. The tree is read as a Fedora source package's
-is, one helper for both: the files named for a license at its top three
-levels, code that only mentions one left out, and every file under a
-`LICENSES` directory. No tag, a source neither gives, or no text stops the
-build, naming the package.
+QEMU's programs and modules link the system's own libraries, as a
+distribution's QEMU package does, and the tree carries none of them:
+`doc/linux/INSTALL.md` names the packages holding them on each distribution a
+target builds on, and `check/<family>.list` names the same packages for the
+check.
 
 ## The input
 
-The input is laid out as optzst's create reads it: `tar/pinpen/`,
-`PINPEN.md` as written, which must name `pin/qemu.ver`'s version, with Pin
-Pen's licensing under `doc/legal/`; `tar/qemu/qemu/`, the installed tree, with
-QEMU's `COPYING` and `LICENSE` and its copyright notice, the line its
-`--version` prints, under `share/doc/qemu/`, and the firmware's licenses,
-which QEMU's LICENSE leaves to its `pc-bios/README`, as that README and EDK2's
-`edk2-licenses.txt` under `share/doc/qemu/pc-bios/`; and `package/`,
-`package.toml` and `qemu.package.toml` from `pkg/optzst/` and `target.toml`.
-optzst takes files at 0755 or 0644, directories, and links at or below their
-own directories, so the modes are set and any other link refused. QEMU's
-programs name no fixed path: QEMU rebases every directory it was configured
-with onto its binary's own location, the firmware and vhost-user descriptors,
-whose formats name absolute paths, are left out, and `patch/qemu/01-tapsets/`
+The input is laid out as optzst's create reads it, from the files Pin Pen
+checks in, each copied as written, so what `pkg/optzst/package.toml` declares
+is what the package holds. That file must name `pinpen`, hold `VERSION`'s
+version, and declare the tars the build lays out, `pinpen.tar` and
+`qemu.tar`; `pkg/optzst/qemu.package.toml`'s `[copyright]` and
+`pkg/optzst/qemu/COPYRIGHT.txt` must be the notice QEMU's `--version` prints.
+
+`tar/pinpen/` holds `PINPEN.md` as written, which must name `pin/qemu.ver`'s
+version, with Pin Pen's licensing under `doc/legal/` and
+`doc/linux/INSTALL.md` as `doc/INSTALL.md`, the sources `package.toml` names,
+which optzst keeps in `package.tar` and lays out nowhere. `tar/qemu/qemu/`
+holds the installed tree, with QEMU's `COPYING` and its notice under
+`share/doc/qemu/`, its licensing's sources, laid out nowhere too; with no
+manual built, nothing else is under `share/doc/`. `package/` holds the two
+tomls and `target.toml`. optzst takes files at 0755 or 0644, directories, and
+links at or below their own directories, so the modes are set and any other
+link refused.
+
+QEMU's programs name no fixed path: QEMU rebases every directory it was
+configured with onto its binary's own location; the firmware and vhost-user
+descriptors, whose formats name absolute paths, are left out, as is the
+desktop entry, which no QEMU program reads; and `patch/qemu/01-tapsets/`
 makes the SystemTap tapsets name no binary and `qemu-trace-stap` give its
 copies bound to its binary ahead of a system QEMU's tapsets.
 
 ## The checks
 
-`linux check` runs in a container of the base, none of QEMU's packages in it.
-`bare`, on the base alone: each program finds every library it links, but
-`vhost-user-gpu` the system's set; each module finds every library but those
-of the system's set; each system emulator, tool, and helper answers its
-version; OpenSBI boots under TCG from the tree's own firmware; and the
-user-mode emulators, static and dynamic, run the base's own `/bin/true`.
-`system`, given `check/<family>.list`, the system's set, first: each module
-finds every library it links, and QEMU loads every module but the block
-modules, which only a drive's use loads. `qemu-system-x86_64` runs its
-`-display`, `-audiodev`, and `-chardev help` and every system emulator its
-`-device help`, a module bound to a target loading only in that target's
-emulator, each under `LD_DEBUG=files`. A help exits 0 after a module fails to
-load, so a run fails on a non-zero exit or on QEMU's `failed to open module`,
-`failed to initialize module`, or `error trying to access`, and every such
-module must show as initialized, `calling init`, in some run.
+`linux check` runs in a container of the base given `check/<family>.list`,
+the system's packages `INSTALL.md` names, none of QEMU's among them: `lib/`
+holds QEMU's modules alone; each program and module finds every library it
+links; each system emulator, tool, and helper answers its version; OpenSBI
+boots under TCG from the tree's own firmware; and the user-mode emulators,
+static and dynamic, run the base's own `/bin/true`. QEMU loads every module
+but the block modules, which only a drive's use loads: `qemu-system-x86_64`
+runs its `-display`, `-audiodev`, and `-chardev help` and every system
+emulator its `-device help`, a module bound to a target loading only in that
+target's emulator, each under `LD_DEBUG=files`. A help exits 0 after a module
+fails to load, so a run fails on a non-zero exit or on QEMU's `failed to open
+module`, `failed to initialize module`, or `error trying to access`, and every
+such module must show as initialized, `calling init`, in some run.
