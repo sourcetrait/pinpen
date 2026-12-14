@@ -720,6 +720,7 @@ def lay-input [
     if ($year != $notice.year) or (($named.owner? | default '') != $notice.owner) {
         error make {msg: $"($variant)/qemu.package.toml's [copyright] is not ($notice.year) ($notice.owner)"}
     }
+    held-tar-version $qemu_toml ($SRC | path join 'pin' 'qemu.ver') $'($variant)/qemu.package.toml'
     let input: path = ($OUT | path join 'input')
     rm --recursive --force $input ($OUT | path join 'build.nuon')
     mkdir ($input | path join 'package')
@@ -856,6 +857,18 @@ def dep-sonames [tree: path, prefix: path, files: list<string>]: nothing -> list
     $wanted
 }
 
+# A tar sourced apart from Pin Pen names its project in its toml, its version
+# the semver of its pin's or dep's .ver, a two-part one given its .0, so a
+# repin can't leave a tar naming an older version.
+def held-tar-version [toml: record, ver: path, named: string]: nothing -> nothing {
+    let given: string = (open --raw $ver | str trim)
+    let pinned: string = (if ($given | split row '.' | length) == 2 { $'($given).0' } else { $given })
+    let version: string = ($toml.version? | default '')
+    if $version != $pinned {
+        error make {msg: $"($named) names version '($version)', where ($ver | path basename) pins ($pinned)"}
+    }
+}
+
 # A dep's tar's name, qemu-<dep>, named as optzst names a package, which
 # holds no _: the dep's _ written -, as optzst writes an os's and an arch's.
 def dep-tar-name [dep: string]: nothing -> string {
@@ -916,6 +929,7 @@ def lay-dep-tar [
         }
     }
     let toml: record = (open --raw ($optzst | path join $'($tar).package.toml') | from toml)
+    held-tar-version $toml ($SRC | path join 'dep' $'($dep.dep).ver') $'($tar).package.toml'
     let sources: list<string> = (
         [($toml.license?.source? | default '') ($toml.copyright?.source? | default '')]
         | where {|source| $source starts-with $'($tar).tar:' }

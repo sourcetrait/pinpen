@@ -1,3 +1,9 @@
+name = "igvm"
+version = "0.5.0"
+title = "IGVM"
+author = "microsoft"
+summary = "A parser for the Independent Guest Virtual Machine (IGVM) file format"
+
 [license]
 spdx = "MIT"
 source = "qemu-igvm.tar:qemu/share/doc/igvm/LICENSE"

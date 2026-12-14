@@ -1,3 +1,9 @@
+name = "vdeplug4"
+version = "4.0.1"
+title = "vdeplug4"
+author = "rd235"
+summary = "VDE: Virtual Distributed Ethernet. Plug your VM directly to the cloud."
+
 [license]
 spdx = "GPL-2.0-or-later"
 source = "qemu-vdeplug4.tar:qemu/share/doc/vdeplug4/COPYING"

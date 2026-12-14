@@ -1,3 +1,9 @@
+name = "s2argv-execs"
+version = "1.4.0"
+title = "s2argv-execs"
+author = "virtualsquare"
+summary = "s2argv converts a command string into an argv array for execv, execvp, execvpe."
+
 [license]
 spdx = "LGPL-2.1-or-later"
 source = "qemu-s2argv-execs.tar:qemu/share/doc/s2argv-execs/COPYING"

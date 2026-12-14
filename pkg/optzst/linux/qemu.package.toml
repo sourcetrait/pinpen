@@ -1,3 +1,9 @@
+name = "qemu"
+version = "11.2.0-rc4"
+title = "QEMU"
+author = "qemu-project"
+summary = "QEMU is a generic and open source machine & userspace emulator and virtualizer."
+
 [license]
 spdx = "GPL-2.0-only"
 source = "qemu.tar:qemu/share/doc/qemu/COPYING"

@@ -1,3 +1,9 @@
+name = "rutabaga-gfx"
+version = "0.1.85"
+title = "rutabaga_gfx"
+author = "magma-gpu"
+summary = "Cross-platform, open-source, Rust-based graphics paravirtualization"
+
 [license]
 spdx = "BSD-3-Clause"
 source = "qemu-rutabaga-gfx.tar:qemu/share/doc/rutabaga_gfx/LICENSE"

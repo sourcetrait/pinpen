@@ -106,7 +106,10 @@ where the file is verbatim, otherwise its own version, altered or new, its
 `VERSION`'s version, and declare the tars the build lays out, `pinpen.tar`,
 `qemu.tar`, and a `qemu-<dep>.tar` a dep the target's list names, in its
 order; `qemu.package.toml`'s `[copyright]` and `qemu/COPYRIGHT.txt` must be
-the notice QEMU's `--version` prints.
+the notice QEMU's `--version` prints. Each tar sourced apart from Pin Pen names
+its project in its toml, its name, version, title, author, and summary, and
+its `version` must be the semver of its pin's or its dep's `.ver`, a two-part
+one given its `.0`.
 
 `tar/pinpen/` holds `PINPEN.md` as written, which must name `pin/qemu.ver`'s
 version, with Pin Pen's licensing under `doc/legal/` and the variant's
