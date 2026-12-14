@@ -47,6 +47,17 @@ Third-party projects pinned to one version, each carried in a tar of its own.
   SystemTap reads `*`, `?`, and `[` in a binary's path as a glob and takes no
   `"` or `\` in one, so it can't trace a binary under such a path by its path
   or by `-c`, and `qemu-trace-stap` refuses one.
+- RISC-V virt: under KVM's in-kernel AIA, `-machine virt,aia=aplic-imsic`
+  takes the interrupt identities the host allows a guest, 63 on a SpacemiT
+  K3, where QEMU 11.2.0-rc4 fails to start on such a host, and as many
+  irqchip sources, at most 96. The machine properties `aia-ids` and
+  `irqchip-sources` set them: `aia-ids` is 63 to 2047, one less than a
+  multiple of 64, with `aia=aplic-imsic` alone; `irqchip-sources` is 1 to
+  1023. Under TCG they default to 255 and 96.
 - Patches: `patch/qemu/01-tapsets/0001-tapsets-name-no-install-path.patch`,
   the tapsets naming no install path and `qemu-trace-stap` binding them to its
-  binary's real path ahead of the system's, GPL-2.0-or-later.
+  binary's real path ahead of the system's, GPL-2.0-or-later; and the four
+  patches of `patch/qemu/02-virt-aia-size/`, virt's AIA sized by `aia-ids` and
+  `irqchip-sources`, KVM's own count their default, and the platform bus's
+  lines placed below the sources, GPL-2.0-or-later, with
+  `0002-hw-core-platform-bus-no-lines.patch` LGPL-2.1-or-later.
