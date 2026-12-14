@@ -198,8 +198,12 @@ export def "main linux build" [
             build-qemu $qemu ($args ++ (dep-flags $built.prefix)) $static $jobs $links
         }
     })
+    # The install runs before any dep tar is laid out, its deps' libraries
+    # still in the prefix.
     let notice: record<line: string, year: string, owner: string> = (
-        held-version $qemu $installed $version
+        with-env {LD_LIBRARY_PATH: (dep-library-path $built.prefix)} {
+            held-version $qemu $installed $version
+        }
     )
     held-tracing $installed
     lay-input $qemu $installed $optzst $built $semver $arch $notice
@@ -526,6 +530,15 @@ def build-igvm [tree: path, prefix: path, jobs: int]: nothing -> nothing {
         ^make -C $binding build $'PREFIX=($prefix)'
         ^make -C $binding install $'PREFIX=($prefix)'
     }
+}
+
+# The prefix's library directories, where a dep's libraries sit until its tar
+# is laid out.
+def dep-library-path [prefix: path]: nothing -> string {
+    ['lib64' 'lib' 'lib/x86_64-linux-gnu']
+    | each {|dir| $prefix | path join $dir }
+    | where {|dir| ($dir | path type) == 'dir' }
+    | str join ':'
 }
 
 # The prefix's pkg-config directories, where QEMU's configure finds
