@@ -52,23 +52,26 @@ given `--qemu-path` and `--qemu-suffix -static`, its own defaults being
 `/usr/local/bin` and no suffix.
 
 QEMU's programs and modules link the system's own libraries, as a
-distribution's QEMU package does, and the tree carries none of them:
-`doc/linux/INSTALL.md` names the packages holding them on each distribution a
-target builds on, and `check/<family>.list` names the same packages for the
-check.
+distribution's QEMU package does, and the tree carries none of them: each
+variant's `INSTALL.md` names the packages holding them on its distribution,
+and `check/<family>.list` names the same packages for the check.
 
 ## The input
 
-The input is laid out as optzst's create reads it, from the files Pin Pen
-checks in, each copied as written, so what `pkg/optzst/package.toml` declares
-is what the package holds. That file must name `pinpen`, hold `VERSION`'s
-version, and declare the tars the build lays out, `pinpen.tar` and
-`qemu.tar`; `pkg/optzst/qemu.package.toml`'s `[copyright]` and
-`pkg/optzst/qemu/COPYRIGHT.txt` must be the notice QEMU's `--version` prints.
+The input is laid out as optzst's create reads it, from the variant's files
+Pin Pen checks in, `pkg/optzst/<family>/` for the family its base gives, each
+copied as written, so what that directory's `package.toml` declares is what the
+package holds. `pkg/optzst/linux/` holds each file in its generic form, and a
+family's directory holds every file its package takes: a link back to linux's
+where the file is verbatim, otherwise its own version, altered or new, its
+`INSTALL.md` always its own. The `package.toml` must name `pinpen`, hold
+`VERSION`'s version, and declare the tars the build lays out, `pinpen.tar`
+and `qemu.tar`; `qemu.package.toml`'s `[copyright]` and `qemu/COPYRIGHT.txt`
+must be the notice QEMU's `--version` prints.
 
 `tar/pinpen/` holds `PINPEN.md` as written, which must name `pin/qemu.ver`'s
-version, with Pin Pen's licensing under `doc/legal/` and
-`doc/linux/INSTALL.md` as `doc/INSTALL.md`, the sources `package.toml` names,
+version, with Pin Pen's licensing under `doc/legal/` and the variant's
+`INSTALL.md` as `doc/INSTALL.md`, the sources `package.toml` names,
 which optzst keeps in `package.tar` and lays out nowhere. `tar/qemu/qemu/`
 holds the installed tree, with QEMU's `COPYING` and its notice under
 `share/doc/qemu/`, its licensing's sources, laid out nowhere too; with no

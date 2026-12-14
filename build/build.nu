@@ -31,9 +31,8 @@ const NEEDED: list<string> = [
     'VERSION' 'LICENSE-AGPL-3.txt' 'DEED-AGPL-3.txt' 'COPYRIGHT.txt'
     'pin/qemu.ver' 'pin/qemu/configure' 'build/build.nu'
     'build/linux/Containerfile' 'build/linux/configure/common.list'
-    'pkg/optzst/PINPEN.md' 'pkg/optzst/package.toml'
-    'pkg/optzst/qemu.package.toml' 'pkg/optzst/qemu/COPYRIGHT.txt'
-    'doc/linux/INSTALL.md'
+    'pkg/optzst/linux/PINPEN.md' 'pkg/optzst/linux/package.toml'
+    'pkg/optzst/linux/qemu.package.toml' 'pkg/optzst/linux/qemu/COPYRIGHT.txt'
 ]
 
 # The tars the build lays out, which package.toml must declare, no more.
@@ -158,16 +157,24 @@ export def "main linux build" [
     if not ($version =~ '^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$') {
         error make {msg: $"pin/qemu.ver holds no QEMU version: '($version)'"}
     }
-    let pinpen_md: string = (open --raw ($SRC | path join 'pkg' 'optzst' 'PINPEN.md'))
-    if not ($pinpen_md | str contains $'QEMU ($version),') {
-        error make {msg: $"pkg/optzst/PINPEN.md names no QEMU ($version), pin/qemu.ver's"}
-    }
     let machine: string = (^uname -m | str trim)
     let arch: string = ($ARCHES | get -o $machine | default '')
     if $arch == '' {
         error make {msg: $'no package for ($machine)'}
     }
     let family: string = (family)
+    # The variant's package files, pkg/optzst/<family>/, each its own or a link
+    # back to pkg/optzst/linux/'s where verbatim.
+    let optzst: path = ($SRC | path join 'pkg' 'optzst' $family)
+    for file in ['package.toml' 'qemu.package.toml' 'qemu/COPYRIGHT.txt' 'PINPEN.md' 'INSTALL.md'] {
+        if not ($optzst | path join $file | path exists) {
+            error make {msg: $'pkg/optzst/($family)/ holds no ($file), which the ($family) variant packages'}
+        }
+    }
+    let pinpen_md: string = (open --raw ($optzst | path join 'PINPEN.md'))
+    if not ($pinpen_md | str contains $'QEMU ($version),') {
+        error make {msg: $"pkg/optzst/($family)/PINPEN.md names no QEMU ($version), pin/qemu.ver's"}
+    }
     let lists: path = ($SRC | path join 'build' 'linux' 'configure')
     let args: list<string> = (
         (listed ($lists | path join 'common.list'))
@@ -186,7 +193,7 @@ export def "main linux build" [
         held-version $qemu $installed $version
     )
     held-tracing $installed
-    lay-input $qemu $installed $semver $arch $notice
+    lay-input $qemu $installed $optzst $semver $arch $notice
     print $"build: pinpen ($semver)'s input laid out for linux ($arch), QEMU ($version) in it"
 }
 
@@ -543,42 +550,44 @@ def missing [file: path]: nothing -> list<string> {
 }
 
 # The package's input laid out in the out as optzst's create reads it, from
-# the files Pin Pen checks in, each copied as written: the tars package.toml
-# declares, pinpen's with PINPEN.md and, as the sources package.toml names,
-# Pin Pen's licensing and INSTALL.md, qemu's with QEMU's installed tree and its
-# licensing's sources; package/'s tomls; and build.nuon beside it.
+# the variant's files Pin Pen checks in, pkg/optzst/<family>/, each copied as
+# written: the tars package.toml declares, pinpen's with PINPEN.md and, as the
+# sources package.toml names, Pin Pen's licensing and INSTALL.md, qemu's with
+# QEMU's installed tree and its licensing's sources; package/'s tomls; and
+# build.nuon beside it.
 def lay-input [
     qemu: path
     installed: path
+    optzst: path # the variant's pkg/optzst/<family>/
     semver: string
     arch: string
     notice: record<line: string, year: string, owner: string>
 ]: nothing -> nothing {
-    let optzst: path = ($SRC | path join 'pkg' 'optzst')
+    let variant: string = $'pkg/optzst/($optzst | path basename)'
     let package: record = (open --raw ($optzst | path join 'package.toml') | from toml)
     let name: string = ($package.name? | default '')
     if $name != 'pinpen' {
-        error make {msg: $"pkg/optzst/package.toml names '($name)', not pinpen"}
+        error make {msg: $"($variant)/package.toml names '($name)', not pinpen"}
     }
     let version: string = ($package.version? | default '')
     if $version != $semver {
-        error make {msg: $"pkg/optzst/package.toml holds version '($version)', where VERSION holds ($semver)"}
+        error make {msg: $"($variant)/package.toml holds version '($version)', where VERSION holds ($semver)"}
     }
     let declared: list<string> = ($package.tar? | default [] | each {|tar| $tar.filename })
     if $declared != $TARS {
         let tars: string = ($declared | str join ', ')
-        error make {msg: $"pkg/optzst/package.toml declares ($tars), where the build lays out ($TARS | str join ', ')"}
+        error make {msg: $"($variant)/package.toml declares ($tars), where the build lays out ($TARS | str join ', ')"}
     }
     let copyright: path = ($optzst | path join 'qemu' 'COPYRIGHT.txt')
     let held: string = (open --raw $copyright | lines | get -o 0 | default '')
     if $held != $notice.line {
-        error make {msg: $"pkg/optzst/qemu/COPYRIGHT.txt holds '($held)', not QEMU's notice"}
+        error make {msg: $"($variant)/qemu/COPYRIGHT.txt holds '($held)', not QEMU's notice"}
     }
     let qemu_toml: record = (open --raw ($optzst | path join 'qemu.package.toml') | from toml)
     let named: record = ($qemu_toml.copyright? | default {})
     let year: string = ($named.year? | default 0 | into string)
     if ($year != $notice.year) or (($named.owner? | default '') != $notice.owner) {
-        error make {msg: $"pkg/optzst/qemu.package.toml's [copyright] is not ($notice.year) ($notice.owner)"}
+        error make {msg: $"($variant)/qemu.package.toml's [copyright] is not ($notice.year) ($notice.owner)"}
     }
     let input: path = ($OUT | path join 'input')
     rm --recursive --force $input ($OUT | path join 'build.nuon')
@@ -588,7 +597,7 @@ def lay-input [
     for file in ['LICENSE-AGPL-3.txt' 'DEED-AGPL-3.txt' 'COPYRIGHT.txt'] {
         ^install -D -m 0644 ($SRC | path join $file) ($own | path join 'doc' 'legal' $file)
     }
-    ^install -D -m 0644 ($SRC | path join 'doc' 'linux' 'INSTALL.md') ($own | path join 'doc' 'INSTALL.md')
+    ^install -D -m 0644 ($optzst | path join 'INSTALL.md') ($own | path join 'doc' 'INSTALL.md')
     let tar_root: path = ($input | path join 'tar' 'qemu')
     let tree: path = ($tar_root | path join 'qemu')
     mkdir $tree
