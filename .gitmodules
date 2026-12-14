@@ -1,3 +1,15 @@
 [submodule "pin/qemu"]
 	path = pin/qemu
 	url = https://github.com/qemu/qemu.git
+[submodule "dep/s2argv-execs"]
+	path = dep/s2argv-execs
+	url = https://github.com/virtualsquare/s2argv-execs.git
+[submodule "dep/vdeplug4"]
+	path = dep/vdeplug4
+	url = https://github.com/rd235/vdeplug4.git
+[submodule "dep/rutabaga_gfx"]
+	path = dep/rutabaga_gfx
+	url = https://github.com/magma-gpu/rutabaga_gfx.git
+[submodule "dep/igvm"]
+	path = dep/igvm
+	url = https://github.com/microsoft/igvm.git
