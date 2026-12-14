@@ -51,6 +51,17 @@ const ARCHES: record<x86_64: string, aarch64: string, riscv64: string> = {
     riscv64: 'riscv64'
 }
 
+# A file named for a license, and a file of code that only mentions one.
+const LICENSE_NAMED: string = '(?i)(copying|licen[cs]e|copyright|notice)'
+const LICENSE_CODE: string = '\.(spec|patch|[ch]|cc|cpp|py|rs|go|js|sh|pl|m4|am|in)$'
+
+# Arch's packaging repositories, and its source tarballs, makepkg --allsource's.
+const ARCH_PACKAGING: string = 'https://gitlab.archlinux.org/archlinux/packaging/packages'
+const ARCH_SOURCES: string = 'https://sources.archlinux.org/sources/packages'
+
+# A source bsdtar unpacks.
+const ARCHIVE: string = '\.(tar(\.(gz|bz2|xz|zst|lz|lzma))?|tgz|tbz2?|txz|zip)$'
+
 # A Linux target's package input, built on this machine in a one-time podman
 # container on the target's distribution, checked, and left in --out as
 # pinpen.tar; its path is the last line.
@@ -893,15 +904,16 @@ def fedora-license-texts [package: string]: nothing -> list<string> {
     source-licenses $srpm
 }
 
-# An Arch package's license texts: its files under /usr/share/licenses/, and
-# the SPDX texts of the licenses it names.
+# An Arch package's license texts: its files under /usr/share/licenses/, its
+# docs named for a license, and the SPDX texts of the licenses it names; where
+# these find none, its upstream source's.
 def arch-license-texts [package: string]: nothing -> list<string> {
-    let files: list<string> = (
-        ^pacman -Qql $package
-        | complete
-        | get stdout
-        | lines
-        | where {|line| $line =~ '^/usr/share/licenses/.*[^/]$' }
+    let listed: list<string> = (
+        ^pacman -Qql $package | complete | get stdout | lines | where {|line| not ($line ends-with '/') }
+    )
+    let own: list<string> = ($listed | where {|line| $line starts-with '/usr/share/licenses/' })
+    let docs: list<string> = (
+        $listed | where {|line| ($line starts-with '/usr/share/doc/') and (license-named $line) }
     )
     let field: string = (
         ^pacman -Qi $package
@@ -919,7 +931,206 @@ def arch-license-texts [package: string]: nothing -> list<string> {
         | where {|id| $id not-in ['' 'AND' 'OR' 'WITH'] }
         | each {|id| $'/usr/share/licenses/spdx/($id).txt' }
     )
-    $files ++ (existing $spdx)
+    let found: list<string> = ($own ++ (existing $docs) ++ (existing $spdx))
+    if ($found | is-not-empty) { return $found }
+    arch-source-licenses $package
+}
+
+# A file named for a license, and not code.
+def license-named [file: string]: nothing -> bool {
+    let base: string = ($file | path basename)
+    ($base =~ $LICENSE_NAMED) and not ($base =~ $LICENSE_CODE)
+}
+
+# An Arch package's upstream license texts: the sources its packaging
+# repository's .SRCINFO lists at the tag of its version, fetched and unpacked,
+# Arch's source tarball giving any upstream fails to, then read as an upstream
+# tree is.
+def arch-source-licenses [package: string]: nothing -> list<string> {
+    let version: string = (
+        ^pacman -Q $package | complete | get stdout | str trim | split row ' ' | get -o 1 | default ''
+    )
+    let base: string = (arch-base $package $version)
+    let dir: path = ($WORK | path join 'sources' $base)
+    let tree: path = ($dir | path join 'tree')
+    if not ($dir | path exists) {
+        mkdir ($dir | path join 'fetched') $tree
+        let failed: list<string> = (
+            arch-sources $package $base $version | where {|source| not (arch-fetch $source $dir $tree) }
+        )
+        if ($failed | is-not-empty) { arch-allsource $package $base $version $failed $dir $tree }
+    }
+    let texts: list<string> = (tree-licenses $tree)
+    if ($texts | is-empty) {
+        error make {msg: $"($package)'s upstream source, ($base) ($version), holds no license text"}
+    }
+    $texts
+}
+
+# A package's base, which names its packaging repository: %BASE% in its entry
+# in pacman's local database, else the package's own name.
+def arch-base [package: string, version: string]: nothing -> string {
+    let desc: path = ('/var/lib/pacman/local' | path join $'($package)-($version)' 'desc')
+    if not ($desc | path exists) { return $package }
+    let lines: list<string> = (open --raw $desc | lines)
+    let at: int = ($lines | enumerate | where {|row| $row.item == '%BASE%' } | get -o 0.index | default (-1))
+    if $at < 0 { $package } else { $lines | get ($at + 1) }
+}
+
+# The sources a package's .SRCINFO lists for this machine, at the tag of its
+# version, the epoch's colon written as a dash, then at that tag without a
+# fraction of its release, which Arch's RISC-V port adds to a rebuild.
+def arch-sources [package: string, base: string, version: string]: nothing -> list<string> {
+    let tag: string = ($version | str replace ':' '-')
+    let tags: list<string> = ([$tag ($tag | str replace --regex '\.[0-9]+$' '')] | uniq)
+    let srcinfo: string = (
+        $tags
+        | each {|candidate|
+            let got = (
+                try {
+                    http get --raw --full --allow-errors $'($ARCH_PACKAGING)/($base)/-/raw/($candidate)/.SRCINFO'
+                } catch {
+                    {status: 0, body: ''}
+                }
+            )
+            if $got.status != 200 {
+                null
+            } else if ($got.body | describe) == 'binary' {
+                $got.body | decode utf-8
+            } else {
+                $got.body
+            }
+        }
+        | compact
+        | get -o 0
+        | default ''
+    )
+    if $srcinfo == '' {
+        let at: string = ($tags | str join ' or ')
+        error make {msg: $"($package) has no .SRCINFO in Arch's packaging repository ($base) at ($at)"}
+    }
+    let machine: string = (^uname -m | str trim)
+    $srcinfo
+    | lines
+    | parse --regex '^\s*source(?<arch>_[a-z0-9_]+)?\s*=\s*(?<src>.+)$'
+    | where {|row| ($row.arch? | default '') in ['' $'_($machine)'] }
+    | get src
+    | each {|src| $src | str trim }
+}
+
+# One source fetched into the tree, true where it was: a git source cloned at
+# its tag or commit, a URL fetched by curl and unpacked by bsdtar where it is
+# an archive, and a file of the packaging repository passed over.
+def arch-fetch [source: string, dir: path, tree: path]: nothing -> bool {
+    let named: record<name: string, url: string> = (source-named $source)
+    if ($named.url starts-with 'git+') {
+        let git: record<repo: string, ref: string, dir: string> = (git-source $named)
+        return ((git-at $git.repo $git.ref ($tree | path join $git.dir)) == 0)
+    }
+    if not ($named.url =~ '^(https?|ftp)://') { return true }
+    let file: path = ($dir | path join 'fetched' (source-file $named))
+    if (^curl -fsSL --retry 2 -o $file $named.url | complete | get exit_code) != 0 { return false }
+    unpack $file $tree
+}
+
+# A source's `name::` and its URL.
+def source-named [source: string]: nothing -> record<name: string, url: string> {
+    let parts: list<string> = ($source | split row '::')
+    {name: (if ($parts | length) > 1 { $parts | first } else { '' }), url: ($parts | last)}
+}
+
+# The file a fetched source is saved as: its `name::`, else its URL's last part.
+def source-file [named: record<name: string, url: string>]: nothing -> string {
+    if $named.name != '' { $named.name } else { $named.url | split row '?' | first | path basename }
+}
+
+# A git source's repository, its ref, `tag=` or `commit=`, and its directory,
+# makepkg's `?signed` dropped from the fragment as from the URL.
+def git-source [named: record<name: string, url: string>]: nothing -> record<repo: string, ref: string, dir: string> {
+    let parts: list<string> = ($named.url | str replace 'git+' '' | split row '#')
+    let repo: string = ($parts | first | str replace --regex '\?signed$' '')
+    {
+        repo: $repo
+        ref: ($parts | get -o 1 | default '' | str replace --regex '\?signed$' '')
+        dir: (if $named.name != '' { $named.name } else { $repo | path basename | str replace --regex '\.git$' '' })
+    }
+}
+
+# A git repository cloned at a tag or a commit, its exit code.
+def git-at [repo: string, ref: string, into: path]: nothing -> int {
+    if ($ref starts-with 'tag=') {
+        ^git clone --quiet --depth 1 --branch ($ref | str replace 'tag=' '') $repo $into | complete | get exit_code
+    } else if ($ref starts-with 'commit=') {
+        let cloned: int = (^git clone --quiet --no-checkout $repo $into | complete | get exit_code)
+        if $cloned != 0 { return $cloned }
+        ^git -C $into checkout --quiet ($ref | str replace 'commit=' '') | complete | get exit_code
+    } else {
+        ^git clone --quiet --depth 1 $repo $into | complete | get exit_code
+    }
+}
+
+# A fetched file unpacked into the tree where it is an archive, else copied
+# there; true where it was.
+def unpack [file: path, tree: path]: nothing -> bool {
+    if ($file =~ $ARCHIVE) {
+        (^bsdtar -xf $file -C $tree | complete | get exit_code) == 0
+    } else {
+        cp $file $tree
+        true
+    }
+}
+
+# The sources upstream failed to give, taken from Arch's source tarball of the
+# package, which holds each downloaded source: an archive as fetched and a git
+# source as its bare copy, cloned at its tag or commit.
+def arch-allsource [
+    package: string      # the package
+    base: string         # its base
+    version: string      # its version
+    failed: list<string> # the sources upstream failed to give
+    dir: path            # where it is fetched
+    tree: path           # where its sources unpack
+]: nothing -> nothing {
+    let file: path = ($dir | path join 'allsource.src.tar.gz')
+    let url: string = $'($ARCH_SOURCES)/($base)-($version).src.tar.gz'
+    if (^curl -fsSL --retry 2 -o $file $url | complete | get exit_code) != 0 {
+        let sources: string = ($failed | str join ', ')
+        error make {msg: $"($package)'s sources ($sources) failed, and Arch has no source tarball at ($url)"}
+    }
+    let copies: path = ($dir | path join 'allsource')
+    mkdir $copies
+    ^bsdtar -xf $file -C $copies
+    let root: path = ($copies | path join $base)
+    for source in $failed {
+        let named: record<name: string, url: string> = (source-named $source)
+        let ok: bool = (if ($named.url starts-with 'git+') {
+            let git: record<repo: string, ref: string, dir: string> = (git-source $named)
+            let copy: path = ($root | path join $git.dir)
+            ($copy | path exists) and ((git-at $copy $git.ref ($tree | path join $git.dir)) == 0)
+        } else {
+            let copy: path = ($root | path join (source-file $named))
+            ($copy | path exists) and (unpack $copy $tree)
+        })
+        if not $ok {
+            error make {msg: $"($package)'s source ($source) failed upstream and in Arch's source tarball"}
+        }
+    }
+}
+
+# An upstream source tree's license texts: the files named for a license at its
+# top three levels, code left out, and every file under a LICENSES directory.
+def tree-licenses [tree: path]: nothing -> list<string> {
+    let top: list<string> = (
+        ['*' '*/*' '*/*/*']
+        | each {|depth| glob ($tree | path join $depth) }
+        | flatten
+        | where {|file| (($file | path type) == 'file') and (license-named $file) }
+        | sort
+    )
+    let under: list<string> = (
+        glob ($tree | path join '**' 'LICENSES' '**' '*') | where {|file| ($file | path type) == 'file' } | sort
+    )
+    $top ++ $under
 }
 
 # The absolute paths given that are there, their links followed.
@@ -961,24 +1172,7 @@ def source-licenses [srpm: string]: nothing -> list<string> {
             }
         }
     }
-    let named: string = '(?i)(copying|licen[cs]e|copyright|notice)'
-    let code: string = '\.(spec|patch|[ch]|cc|cpp|py|rs|go|js|sh|pl|m4|am|in)$'
-    let top: list<string> = (
-        ['*' '*/*' '*/*/*']
-        | each {|depth| glob ($tree | path join $depth) }
-        | flatten
-        | where {|file|
-            let base: string = ($file | path basename)
-            (($file | path type) == 'file') and ($base =~ $named) and not ($base =~ $code)
-        }
-        | sort
-    )
-    let under: list<string> = (
-        glob ($tree | path join '**' 'LICENSES' '**' '*')
-        | where {|file| ($file | path type) == 'file' }
-        | sort
-    )
-    $top ++ $under
+    tree-licenses $tree
 }
 
 # The package's input laid out in the out as optzst's create reads it:

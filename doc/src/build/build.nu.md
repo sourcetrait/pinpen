@@ -72,6 +72,25 @@ then those of its source package's other packages, then their docs named for a
 license, then its upstream source's, from its source package's tarballs, as
 libbpf, which ships none, needs.
 
+An Arch package's are its files under `/usr/share/licenses/`, its docs named
+for a license, as lzo's `COPYING`, and the SPDX texts of the identifiers its
+license field names; a legacy identifier, a bare `GPL`, names no text. Where
+these find none, its upstream source's: Arch builds each package from its
+packaging repository's PKGBUILD, whose `.SRCINFO` lists the sources already
+expanded, so the repository, named by the package's base, is read at the tag
+of the version installed, the epoch's colon a dash in a tag, and the RISC-V
+port, which adds a fraction to a rebuild's release, is read at the tag without
+it. Each source is fetched and unpacked as makepkg would: a URL by curl, an
+archive by bsdtar, a git source cloned at its tag or commit, its `?signed`,
+makepkg's call to verify the ref, dropped from the fragment as from the URL. A
+source upstream fails to give, a git host gone among the causes, comes from
+Arch's source tarball, `makepkg --allsource`'s, which holds each fetched source
+and a git source's bare copy. The tree is read as a Fedora source package's
+is, one helper for both: the files named for a license at its top three
+levels, code that only mentions one left out, and every file under a
+`LICENSES` directory. No tag, a source neither gives, or no text stops the
+build, naming the package.
+
 ## The input
 
 The input is laid out as optzst's create reads it: `tar/pinpen/`,
