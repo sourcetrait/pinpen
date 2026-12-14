@@ -484,6 +484,12 @@ def build-deps [
         let tree: path = ($WORK | path join 'deps' $name)
         mkdir ($tree | path dirname)
         ^cp -a $source $tree
+        # A Rust dep whose tag holds no Cargo.lock takes Pin Pen's, its crates
+        # pinned as the pins are.
+        let lock: path = ($SRC | path join 'dep' $'($name).Cargo.lock')
+        if ($lock | path exists) {
+            ^install -m 0644 $lock ($tree | path join 'Cargo.lock')
+        }
         if ($tree | path join 'CMakeLists.txt' | path exists) {
             build-cmake $tree $prefix $jobs
         } else if ($tree | path join 'meson.build' | path exists) {
@@ -523,12 +529,13 @@ def build-meson [tree: path, prefix: path, jobs: int]: nothing -> nothing {
     ^meson install -C $build
 }
 
-# igvm, built and installed by its C binding's Makefile under the prefix.
+# igvm, built and installed by its C binding's Makefile under the prefix, cargo
+# held to the workspace's Cargo.lock, dep/igvm.Cargo.lock, or stopping.
 def build-igvm [tree: path, prefix: path, jobs: int]: nothing -> nothing {
     let binding: path = ($tree | path join 'igvm_c')
     with-env {CARGO_BUILD_JOBS: ($jobs | into string)} {
-        ^make -C $binding build $'PREFIX=($prefix)'
-        ^make -C $binding install $'PREFIX=($prefix)'
+        ^make -C $binding build $'PREFIX=($prefix)' 'EXTRA_PARAMS=--locked'
+        ^make -C $binding install $'PREFIX=($prefix)' 'EXTRA_PARAMS=--locked'
     }
 }
 

@@ -68,13 +68,17 @@ the prefix's `include`, `lib64`, and `lib`, and its run path
 `$ORIGIN:$ORIGIN/..`, so a plugin in a directory of `lib/` finds the libraries
 beside that directory; a `meson.build` by meson with its C FFI and
 `--libdir=lib`; and igvm's `igvm_c/Makefile` by make with `PREFIX`, cargo
-given the build's jobs. QEMU's configure takes the prefix's pkg-config
-directories and, for vdeplug4, which ships no pkg-config file, the prefix's
-`include` and libraries; the family's configure list links every program and
-module with the run path `$ORIGIN/../lib:$ORIGIN/..`, so a program in `bin/`
-and a module in `lib/qemu/` find a dep's libraries in `lib/`. Until the dep
-tars are laid out, the version check runs the install with the prefix's
-libraries on `LD_LIBRARY_PATH`.
+given the build's jobs. A Rust dep whose tag holds no `Cargo.lock` takes Pin
+Pen's, `dep/<name>.Cargo.lock`, copied in as its workspace's lock, and igvm's
+Makefile runs cargo `--locked`, so the build takes exactly the crates the lock
+names or stops; rutabaga_gfx's meson wraps name each crate's version and hash
+themselves. QEMU's configure takes the prefix's pkg-config directories and,
+for vdeplug4, which ships no pkg-config file, the prefix's `include` and
+libraries; the family's configure list links every program and module with
+the run path `$ORIGIN/../lib:$ORIGIN/..`, so a program in `bin/` and a module
+in `lib/qemu/` find a dep's libraries in `lib/`. Until the dep tars are laid
+out, the version check runs the install with the prefix's libraries on
+`LD_LIBRARY_PATH`.
 
 A snapshot of the prefix before and after each dep's install records what it
 added. Its tar, `qemu-<dep>.tar`, named as optzst names a package, the dep's
