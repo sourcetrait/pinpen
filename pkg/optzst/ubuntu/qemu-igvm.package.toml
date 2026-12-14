@@ -1,0 +1,7 @@
+[license]
+spdx = "MIT"
+source = "qemu-igvm.tar:qemu/share/doc/igvm/LICENSE"
+
+[copyright]
+year = 2026
+owner = "Microsoft Corporation"
