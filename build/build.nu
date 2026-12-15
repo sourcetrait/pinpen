@@ -864,8 +864,13 @@ def lay-firmware-tars [
             ^install -D -m 0644 $text ($tar_root | path join $source)
         }
         held-tar-tree $tar_root $tar $sources
-        print $'build: ($tar).tar laid out, ($images | length) images'
+        print $'build: ($tar).tar laid out, (counted ($images | length) "image" "images")'
     }
+}
+
+# A count with its noun, the singular for one.
+def counted [count: int, one: string, many: string]: nothing -> string {
+    if $count == 1 { $'1 ($one)' } else { $'($count) ($many)' }
 }
 
 # A tar's tree held to what Pin Pen ships and optzst takes: nothing named for a
@@ -1050,7 +1055,7 @@ def lay-dep-tar [
     ^find $tar_root -type d -exec chmod 0755 '{}' '+'
     ^find $tar_root -type f -perm /111 -exec chmod 0755 '{}' '+'
     ^find $tar_root -type f '!' -perm /111 -exec chmod 0644 '{}' '+'
-    print $'build: ($tar).tar laid out, ($laid) shared objects'
+    print $'build: ($tar).tar laid out, (counted $laid "shared object" "shared objects")'
 }
 
 # Each system emulator, tool, and helper answers its version, OpenSBI boots
