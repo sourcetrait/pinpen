@@ -1,2 +1,7 @@
+--enable-blkio
+--enable-libpmem
+--enable-lzfse
+--enable-rbd
 --enable-rutabaga-gfx
+--enable-selinux
 --enable-vde

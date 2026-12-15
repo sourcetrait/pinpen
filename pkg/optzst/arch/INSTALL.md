@@ -48,9 +48,12 @@ sudo pacman -S --needed \
     kmod \
     krb5 \
     lame \
+    leancrypto \
     libaio \
     libasyncns \
+    libatomic \
     libavif \
+    libblkio \
     libbpf \
     libcacard \
     libcap-ng \
@@ -84,8 +87,11 @@ sudo pacman -S --needed \
     libpng \
     libpsl \
     libpulse \
+    librados \
+    librbd \
     libsasl \
     libseccomp \
+    libselinux \
     libslirp \
     libsndfile \
     libssh \
@@ -118,6 +124,7 @@ sudo pacman -S --needed \
     libxrender \
     libyuv \
     lz4 \
+    lzfse \
     lzo \
     mesa \
     mpg123 \
@@ -129,6 +136,7 @@ sudo pacman -S --needed \
     nss \
     numactl \
     openssl \
+    openssl-3 \
     opus \
     orc \
     pam \
@@ -136,6 +144,7 @@ sudo pacman -S --needed \
     pcre2 \
     pcsclite \
     pixman \
+    pmdk \
     rav1e \
     rdma-core \
     rutabaga-ffi \

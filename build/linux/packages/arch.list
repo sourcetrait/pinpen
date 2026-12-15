@@ -17,6 +17,7 @@ gtk3
 jack2
 keyutils
 libaio
+libblkio
 libbpf
 libcacard
 libcap-ng
@@ -28,8 +29,11 @@ libnfs
 libpipewire
 libpng
 libpulse
+librados
+librbd
 libsasl
 libseccomp
+libselinux
 libslirp
 libssh
 liburing
@@ -38,6 +42,7 @@ libx11
 libxdp
 libxkbcommon
 libxml2
+lzfse
 lzo
 mesa
 multipath-tools
@@ -48,6 +53,7 @@ numactl
 pam
 passt
 pcre2
+pmdk
 python
 python-distlib
 python-pip

@@ -41,9 +41,12 @@ keyutils
 kmod
 krb5
 lame
+leancrypto
 libaio
 libasyncns
+libatomic
 libavif
+libblkio
 libbpf
 libcacard
 libcap-ng
@@ -77,8 +80,11 @@ libpipewire
 libpng
 libpsl
 libpulse
+librados
+librbd
 libsasl
 libseccomp
+libselinux
 libslirp
 libsndfile
 libssh
@@ -111,6 +117,7 @@ libxrandr
 libxrender
 libyuv
 lz4
+lzfse
 lzo
 mesa
 mpg123
@@ -122,6 +129,7 @@ nspr
 nss
 numactl
 openssl
+openssl-3
 opus
 orc
 pam
@@ -129,6 +137,7 @@ pango
 pcre2
 pcsclite
 pixman
+pmdk
 rav1e
 rdma-core
 rutabaga-ffi
