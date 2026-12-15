@@ -1,0 +1,13 @@
+name = "opensbi"
+version = "1.8.1"
+title = "OpenSBI"
+author = "riscv-software-src"
+summary = "RISC-V Open Source Supervisor Binary Interface (OpenSBI)"
+
+[license]
+spdx = "BSD-2-Clause"
+source = "qemu-opensbi.tar:qemu/share/doc/opensbi/COPYING.BSD"
+
+[copyright]
+year = 2019
+owner = "Western Digital Corporation or its affiliates and other contributors"

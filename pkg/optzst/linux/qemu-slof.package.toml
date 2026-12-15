@@ -1,0 +1,13 @@
+name = "slof"
+version = "2026.6.27"
+title = "SLOF"
+author = "qemu-project"
+summary = "Slimline Open Firmware"
+
+[license]
+spdx = "BSD-3-Clause"
+source = "qemu-slof.tar:qemu/share/doc/slof/LICENSE"
+
+[copyright]
+year = 2008
+owner = "IBM Corporation"

@@ -1,0 +1,13 @@
+name = "hexagon-hypervisor"
+version = "2026.8.5"
+title = "Hexagon Hypervisor"
+author = "qualcomm"
+summary = "A hypervisor kernel that provides a stable interface to the Hexagon processor"
+
+[license]
+spdx = "BSD-3-Clause"
+source = "qemu-hexagon-hypervisor.tar:qemu/share/doc/hexagon-hypervisor/LICENSE.txt"
+
+[copyright]
+year = 2026
+owner = "Qualcomm Technologies, Inc. and/or its subsidiaries"

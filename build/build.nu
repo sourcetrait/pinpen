@@ -31,6 +31,7 @@ const NEEDED: list<string> = [
     'VERSION' 'LICENSE-AGPL-3.txt' 'DEED-AGPL-3.txt' 'COPYRIGHT.txt'
     'pin/qemu.ver' 'pin/qemu/configure' 'build/build.nu'
     'build/linux/Containerfile' 'build/linux/configure/common.list'
+    'build/linux/firmware/qemu.list'
     'pkg/optzst/linux/PINPEN.md' 'pkg/optzst/linux/package.toml'
     'pkg/optzst/linux/qemu.package.toml' 'pkg/optzst/linux/qemu/COPYRIGHT.txt'
 ]
@@ -286,22 +287,27 @@ def linux-run [
     if not $laid {
         error make {msg: $'the build left no input or no build.nuon in ($out)'}
     }
-    # The tree checked as install lays it, each dep tar over qemu.tar's.
+    # The tree checked as install lays it, every other tar over qemu.tar's.
     let tars: path = ($out | path join 'input' 'tar')
-    let dep_roots: list<path> = (glob ($tars | path join 'qemu-*' 'qemu') | sort)
-    let tree: path = (if ($dep_roots | is-empty) {
+    let roots: list<path> = (glob ($tars | path join 'qemu-*' 'qemu') | sort)
+    let tree: path = (if ($roots | is-empty) {
         $tars | path join 'qemu' 'qemu'
     } else {
         let merged: path = ($run.work | path join 'check-tree')
         mkdir $merged
         ^cp -a $'($tars)/qemu/qemu/.' $'($merged)/'
-        for root in $dep_roots {
+        for root in $roots {
             ^cp -a $'($root)/.' $'($merged)/'
         }
         $merged
     })
+    # What the dep tars lay in lib/, the firmware tars laying none.
     let deps: list<string> = (
-        $dep_roots | each {|root| ls ($root | path join 'lib') | get name | each {|name| $name | path basename } } | flatten | uniq
+        $roots
+        | where {|root| ($root | path join 'lib' | path exists) }
+        | each {|root| ls ($root | path join 'lib') | get name | each {|name| $name | path basename } }
+        | flatten
+        | uniq
     )
     let checks: list<string> = ($mounts ++ ['--volume' $'($tree):($PREFIX):ro,Z'])
     ^podman run '--rm' '--init' ...$checks $run.base $NU $script 'linux' 'check' $PREFIX ...$deps
@@ -681,8 +687,8 @@ def missing [file: path]: nothing -> list<string> {
 # the variant's files Pin Pen checks in, pkg/optzst/<family>/, each copied as
 # written: the tars package.toml declares, pinpen's with PINPEN.md and, as the
 # sources package.toml names, Pin Pen's licensing and INSTALL.md, qemu's with
-# QEMU's installed tree and its licensing's sources; package/'s tomls; and
-# build.nuon beside it.
+# QEMU's installed tree and its licensing's sources, each firmware project's
+# with its images, and each dep's; package/'s tomls; and build.nuon beside it.
 def lay-input [
     qemu: path
     installed: path
@@ -693,8 +699,9 @@ def lay-input [
     notice: record<line: string, year: string, owner: string>
 ]: nothing -> nothing {
     let variant: string = $'pkg/optzst/($optzst | path basename)'
+    let firmware: list<string> = (firmware-tars)
     let dep_tars: list<string> = ($built.files | each {|dep| dep-tar-name $dep.dep })
-    let tars: list<string> = ($TARS ++ ($dep_tars | each {|tar| $'($tar).tar' }))
+    let tars: list<string> = ($TARS ++ ($firmware ++ $dep_tars | each {|tar| $'($tar).tar' }))
     let package: record = (open --raw ($optzst | path join 'package.toml') | from toml)
     let name: string = ($package.name? | default '')
     if $name != 'pinpen' {
@@ -747,36 +754,18 @@ def lay-input [
         ($tree | path join 'share' 'qemu' 'edk2-licenses.txt')
         ($tree | path join 'share' 'qemu' 'hexagon-hypervisor-license.txt')
     ]
+    lay-firmware-tars $input $tree $optzst $firmware
     # QEMU's licensing's sources, which optzst keeps in package.tar and lays
     # out nowhere.
     let legal: path = ($tree | path join 'share' 'doc' 'qemu')
     ^install -D -m 0644 ($qemu | path join 'COPYING') ($legal | path join 'COPYING')
     ^install -D -m 0644 $copyright ($legal | path join 'COPYRIGHT.txt')
-    # Nothing the tar lays out is named for a license but those sources.
     let sources: list<string> = (
         [($qemu_toml.license?.source? | default '') ($qemu_toml.copyright?.source? | default '')]
         | where {|source| $source starts-with 'qemu.tar:' }
         | each {|source| $source | str replace 'qemu.tar:' '' }
     )
-    let named: list<string> = (
-        glob ($tar_root | path join '**' '*') --no-dir
-        | each {|file| relative $file $tar_root }
-        | where {|file| (($file | path basename) =~ '(?i)(licen[cs]e|copying|copyright|notice)') and ($file not-in $sources) }
-    )
-    if ($named | is-not-empty) {
-        error make {msg: $"qemu.tar lays out license texts: ($named | str join ', ')"}
-    }
-    # optzst takes files at 0755 or 0644, directories, and links at or below
-    # their own directories.
-    ^find $tar_root -type d -exec chmod 0755 '{}' '+'
-    ^find $tar_root -type f -perm /111 -exec chmod 0755 '{}' '+'
-    ^find $tar_root -type f '!' -perm /111 -exec chmod 0644 '{}' '+'
-    for link in (^find $tree -type l | lines) {
-        let target: string = (^readlink $link | str trim)
-        if ($target starts-with '/') or ($target | str contains '..') {
-            error make {msg: $'the install holds a link optzst refuses: (relative $link $tree) -> ($target)'}
-        }
-    }
+    held-tar-tree $tar_root 'qemu' $sources
     let all_dep_files: list<string> = ($built.files | each {|dep| $dep.files } | flatten)
     let wanted: list<string> = (if ($all_dep_files | is-empty) { [] } else {
         dep-sonames $tree $built.prefix $all_dep_files
@@ -784,7 +773,7 @@ def lay-input [
     for dep in $built.files {
         lay-dep-tar $input $optzst $built.prefix $dep $wanted
     }
-    let tomls: list<string> = (['package.toml' 'qemu.package.toml'] ++ ($dep_tars | each {|tar| $'($tar).package.toml' }))
+    let tomls: list<string> = (['package.toml' 'qemu.package.toml'] ++ ($firmware ++ $dep_tars | each {|tar| $'($tar).package.toml' }))
     for toml in $tomls {
         ^install -m 0644 ($optzst | path join $toml) ($input | path join 'package' $toml)
     }
@@ -792,6 +781,115 @@ def lay-input [
     {name: 'pinpen', semver: $semver, os: 'linux', arch: $arch}
     | to nuon
     | save --raw --force ($OUT | path join 'build.nuon')
+}
+
+# The firmware tars' names, a list of build/linux/firmware/ each but qemu.list,
+# which holds what stays in qemu.tar, in name order.
+def firmware-tars []: nothing -> list<string> {
+    glob ($SRC | path join 'build' 'linux' 'firmware' '*.list')
+    | each {|list| $list | path parse | get stem }
+    | where {|tar| $tar != 'qemu' }
+    | sort
+}
+
+# QEMU's firmware images moved out of qemu.tar's tree, each into its project's
+# tar at the same path under ./qemu/share/qemu/, as its list of
+# build/linux/firmware/ names it, every file there held by one line of one
+# list, qemu.list's staying in qemu.tar, a line naming a file or a directory
+# whole; and each tar's license text from the variant's <tar>/ under
+# qemu/share/doc/<name>/, its toml's source, which optzst keeps in package.tar
+# and lays out nowhere.
+def lay-firmware-tars [
+    input: path
+    tree: path         # qemu.tar's ./qemu/
+    optzst: path       # the variant's pkg/optzst/<family>/
+    tars: list<string> # the firmware tars, in name order
+]: nothing -> nothing {
+    let variant: string = $'pkg/optzst/($optzst | path basename)'
+    let share: path = ($tree | path join 'share' 'qemu')
+    let lists: path = ($SRC | path join 'build' 'linux' 'firmware')
+    let lines: table<tar: string, path: string> = (
+        ['qemu'] ++ $tars
+        | each {|tar| listed ($lists | path join $'($tar).list') | each {|line| {tar: $tar, path: ($line | str trim)} } }
+        | flatten
+    )
+    let twice: list<string> = ($lines | get path | uniq --repeated)
+    if ($twice | is-not-empty) {
+        error make {msg: $"build/linux/firmware/ lists ($twice | str join ', ') more than once"}
+    }
+    for line in $lines {
+        let held: path = ($share | path join $line.path)
+        if not ($held | path exists) {
+            error make {msg: $"($line.tar).list names share/qemu/($line.path), which QEMU's install lacks"}
+        }
+        if ($line.tar != 'qemu') and (($held | path type) != 'file') {
+            error make {msg: $'($line.tar).list names share/qemu/($line.path), which is no file'}
+        }
+    }
+    let unlisted: list<string> = (
+        glob ($share | path join '**' '*') --no-dir
+        | each {|file| relative $file $share }
+        | where {|file| not ($lines | any {|line| ($file == $line.path) or ($file starts-with $'($line.path)/') }) }
+        | sort
+    )
+    if ($unlisted | is-not-empty) {
+        error make {msg: $"share/qemu/ holds ($unlisted | str join ', '), which no list of build/linux/firmware/ names"}
+    }
+    for tar in $tars {
+        let tar_root: path = ($input | path join 'tar' $tar)
+        let images: list<string> = ($lines | where tar == $tar | get path)
+        for image in $images {
+            let moved: path = ($tar_root | path join 'qemu' 'share' 'qemu' $image)
+            mkdir ($moved | path dirname)
+            mv ($share | path join $image) $moved
+        }
+        let toml_file: path = ($optzst | path join $'($tar).package.toml')
+        if not ($toml_file | path exists) {
+            error make {msg: $'($variant)/ holds no ($tar).package.toml, which ($tar).tar takes'}
+        }
+        let toml: record = (open --raw $toml_file | from toml)
+        let sources: list<string> = (
+            [($toml.license?.source? | default '') ($toml.copyright?.source? | default '')]
+            | where {|source| $source starts-with $'($tar).tar:' }
+            | each {|source| $source | str replace $'($tar).tar:' '' }
+        )
+        if ($sources | is-empty) {
+            error make {msg: $'($tar).package.toml names no license text in ($tar).tar'}
+        }
+        for source in $sources {
+            let text: path = ($optzst | path join $tar ($source | path basename))
+            if not ($text | path exists) {
+                error make {msg: $'($variant)/($tar)/ holds no ($source | path basename), which ($tar).package.toml names'}
+            }
+            ^install -D -m 0644 $text ($tar_root | path join $source)
+        }
+        held-tar-tree $tar_root $tar $sources
+        print $'build: ($tar).tar laid out, ($images | length) images'
+    }
+}
+
+# A tar's tree held to what Pin Pen ships and optzst takes: nothing named for a
+# license but its toml's sources, which optzst keeps in package.tar; files at
+# 0755 or 0644 and directories at 0755; and links at or below their own
+# directories alone.
+def held-tar-tree [tar_root: path, tar: string, sources: list<string>]: nothing -> nothing {
+    let named: list<string> = (
+        glob ($tar_root | path join '**' '*') --no-dir
+        | each {|file| relative $file $tar_root }
+        | where {|file| (($file | path basename) =~ '(?i)(licen[cs]e|copying|copyright|notice)') and ($file not-in $sources) }
+    )
+    if ($named | is-not-empty) {
+        error make {msg: $"($tar).tar lays out license texts: ($named | str join ', ')"}
+    }
+    ^find $tar_root -type d -exec chmod 0755 '{}' '+'
+    ^find $tar_root -type f -perm /111 -exec chmod 0755 '{}' '+'
+    ^find $tar_root -type f '!' -perm /111 -exec chmod 0644 '{}' '+'
+    for link in (^find $tar_root -type l | lines) {
+        let target: string = (^readlink $link | str trim)
+        if ($target starts-with '/') or ($target | str contains '..') {
+            error make {msg: $'($tar).tar holds a link optzst refuses: (relative $link $tar_root) -> ($target)'}
+        }
+    }
 }
 
 # A file's own NEEDED entries.

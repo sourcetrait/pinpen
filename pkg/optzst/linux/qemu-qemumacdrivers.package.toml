@@ -1,0 +1,13 @@
+name = "qemumacdrivers"
+version = "0.0.0+90c488d5f4a4"
+title = "QemuMacDrivers"
+author = "ozbenh"
+summary = "MacOS drivers for Qemu"
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-qemumacdrivers.tar:qemu/share/doc/qemumacdrivers/COPYING"
+
+[copyright]
+year = 2019
+owner = "Benjamin Herrenschmidt"

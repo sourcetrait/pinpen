@@ -1,0 +1,1 @@
+../../linux/qemu-u-boot-sam460ex/gpl-2.0.txt

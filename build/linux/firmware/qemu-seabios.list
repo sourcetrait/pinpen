@@ -1,0 +1,12 @@
+bios-256k.bin
+bios-microvm.bin
+bios.bin
+vgabios-ati.bin
+vgabios-bochs-display.bin
+vgabios-cirrus.bin
+vgabios-qxl.bin
+vgabios-ramfb.bin
+vgabios-stdvga.bin
+vgabios-virtio.bin
+vgabios-vmware.bin
+vgabios.bin

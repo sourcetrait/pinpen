@@ -94,6 +94,23 @@ left out. A dep's license text comes from its submodule into its tar under
 `share/doc/<dep>/`, the source its `<tar>.package.toml` names, which optzst
 keeps in `package.tar` and lays out nowhere.
 
+## The firmware
+
+QEMU's install lays the firmware images of the projects under its `roms/` in
+`share/qemu/`, each project's under its own license, so each project takes a
+tar of its own, `qemu-<project>.tar`, named as optzst names a package. Its
+images, as `build/linux/firmware/<tar>.list` names them a line each under
+`share/qemu/`, move out of `qemu.tar`'s tree to the same path in its own.
+`qemu.list` names what stays in `qemu.tar`, QEMU's own images and data, a line
+naming a file or a directory whole. Every file under `share/qemu/` must be
+held by one line of one list, and every listed path must be there, so a repin
+that adds, drops, or renames an image stops the build until the lists follow
+it. Each firmware tar's license text, its project's top-level license file at
+QEMU's gitlink, is checked in under the variant's `<tar>/`, beside its
+`<tar>.package.toml`, and goes into the tar under `share/doc/<name>/`, the
+source its toml names, which optzst keeps in `package.tar` and lays out
+nowhere.
+
 ## The input
 
 The input is laid out as optzst's create reads it, from the variant's files
@@ -104,12 +121,14 @@ family's directory holds every file its package takes: a link back to linux's
 where the file is verbatim, otherwise its own version, altered or new, its
 `INSTALL.md` always its own. The `package.toml` must name `pinpen`, hold
 `VERSION`'s version, and declare the tars the build lays out, `pinpen.tar`,
-`qemu.tar`, and a `qemu-<dep>.tar` a dep the target's list names, in its
-order; `qemu.package.toml`'s `[copyright]` and `qemu/COPYRIGHT.txt` must be
-the notice QEMU's `--version` prints. Each tar sourced apart from Pin Pen names
-its project in its toml, its name, version, title, author, and summary, and
-its `version` must be the semver of its pin's or its dep's `.ver`, a two-part
-one given its `.0`.
+`qemu.tar`, each firmware tar in name order, and a `qemu-<dep>.tar` a dep the
+target's list names, in its order; `qemu.package.toml`'s `[copyright]` and
+`qemu/COPYRIGHT.txt` must be the notice QEMU's `--version` prints. Each tar
+sourced apart from Pin Pen names its project in its toml, its name, version,
+title, author, and summary. A pin's or a dep's tar's `version` must be the
+semver of its `.ver`, a two-part one given its `.0`; a firmware tar's is its
+project's release tag at QEMU's gitlink, or `0.0.0+<commit>` where no tag names
+it, kept with its list.
 
 `tar/pinpen/` holds `PINPEN.md` as written, which must name `pin/qemu.ver`'s
 version, with Pin Pen's licensing under `doc/legal/` and the variant's
@@ -117,8 +136,10 @@ version, with Pin Pen's licensing under `doc/legal/` and the variant's
 which optzst keeps in `package.tar` and lays out nowhere. `tar/qemu/qemu/`
 holds the installed tree, with QEMU's `COPYING` and its notice under
 `share/doc/qemu/`, its licensing's sources, laid out nowhere too; with no
-manual built, nothing else is under `share/doc/`. `tar/qemu-<dep>/qemu/`
-holds a dep's libraries and its license text, as above. A file any tar lays
+manual built, nothing else is under `share/doc/`.
+`tar/qemu-<project>/qemu/` holds a firmware project's images and its license
+text, and `tar/qemu-<dep>/qemu/` a dep's libraries and its license text, as
+above. A file any tar lays
 out that is named for a license, a copying, a copyright, or a notice, other
 than its toml's sources, stops the build. `package/` holds `package.toml`,
 each tar's toml, and `target.toml`. optzst takes files at 0755 or 0644,
@@ -137,7 +158,7 @@ to its binary ahead of a system QEMU's tapsets.
 
 `linux check` runs in a container of the base given `check/<family>.list`,
 the system's packages `INSTALL.md` names, none of QEMU's among them, on the
-tree with each dep tar laid over it, as install lays it: `lib/` holds QEMU's
+tree with every other tar laid over it, as install lays it: `lib/` holds QEMU's
 modules and what the dep tars lay there alone; each program and module finds
 every library it links; each system emulator, tool, and helper answers its
 version; OpenSBI boots under TCG from the tree's own firmware; and the

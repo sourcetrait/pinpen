@@ -1,0 +1,13 @@
+name = "ipxe"
+version = "0.0.0+4bd064de239d"
+title = "iPXE"
+author = "ipxe"
+summary = "Open Source Network Boot Firmware"
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-ipxe.tar:qemu/share/doc/ipxe/COPYING.GPLv2"
+
+[copyright]
+year = 2007
+owner = "Michael Brown"

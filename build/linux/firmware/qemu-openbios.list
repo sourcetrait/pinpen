@@ -1,0 +1,5 @@
+QEMU,cgthree.bin
+QEMU,tcx.bin
+openbios-ppc
+openbios-sparc32
+openbios-sparc64

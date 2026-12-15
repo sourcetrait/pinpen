@@ -1,0 +1,1 @@
+../../linux/qemu-u-boot/gpl-2.0.txt

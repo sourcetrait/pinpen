@@ -1,0 +1,13 @@
+name = "edk2"
+version = "2026.8.0"
+title = "EDK II"
+author = "tianocore"
+summary = "A modern, feature-rich, cross-platform firmware development environment"
+
+[license]
+spdx = "BSD-2-Clause-Patent"
+source = "qemu-edk2.tar:qemu/share/doc/edk2/License.txt"
+
+[copyright]
+year = 2019
+owner = "TianoCore and contributors"

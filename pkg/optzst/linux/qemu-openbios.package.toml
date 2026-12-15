@@ -1,0 +1,13 @@
+name = "openbios"
+version = "0.0.0+e5ac46dd24e6"
+title = "OpenBIOS"
+author = "openbios"
+summary = "A free, portable implementation of IEEE 1275-1994 (Open Firmware)"
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-openbios.tar:qemu/share/doc/openbios/COPYING"
+
+[copyright]
+year = 2003
+owner = "Patrick Mauritz, Stefan Reinauer"

@@ -1,0 +1,13 @@
+name = "seabios-hppa"
+version = "27.0.0"
+title = "SeaBIOS-hppa"
+author = "hdeller"
+summary = "Implements a PDC (processor dependend code, aka BIOS) for HP-PARISC machines"
+
+[license]
+spdx = "LGPL-3.0-only"
+source = "qemu-seabios-hppa.tar:qemu/share/doc/seabios-hppa/COPYING.LESSER"
+
+[copyright]
+year = 2026
+owner = "Helge Deller"

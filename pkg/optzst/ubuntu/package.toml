@@ -32,6 +32,51 @@ filename = "pinpen.tar"
 filename = "qemu.tar"
 
 [[tar]]
+filename = "qemu-edk2.tar"
+
+[[tar]]
+filename = "qemu-hexagon-hypervisor.tar"
+
+[[tar]]
+filename = "qemu-ipxe.tar"
+
+[[tar]]
+filename = "qemu-openbios.tar"
+
+[[tar]]
+filename = "qemu-opensbi.tar"
+
+[[tar]]
+filename = "qemu-palcode.tar"
+
+[[tar]]
+filename = "qemu-qboot.tar"
+
+[[tar]]
+filename = "qemu-qemumacdrivers.tar"
+
+[[tar]]
+filename = "qemu-seabios.tar"
+
+[[tar]]
+filename = "qemu-seabios-hppa.tar"
+
+[[tar]]
+filename = "qemu-skiboot.tar"
+
+[[tar]]
+filename = "qemu-slof.tar"
+
+[[tar]]
+filename = "qemu-u-boot.tar"
+
+[[tar]]
+filename = "qemu-u-boot-sam460ex.tar"
+
+[[tar]]
+filename = "qemu-vbootrom.tar"
+
+[[tar]]
 filename = "qemu-rutabaga-gfx.tar"
 
 [[tar]]

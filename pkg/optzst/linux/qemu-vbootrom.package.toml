@@ -1,0 +1,13 @@
+name = "vbootrom"
+version = "0.0.0+1c8e9510b22c"
+title = "vbootrom"
+author = "google"
+summary = "Virtual Boot ROM for NPCM and ASPEED SoCs"
+
+[license]
+spdx = "Apache-2.0"
+source = "qemu-vbootrom.tar:qemu/share/doc/vbootrom/LICENSE"
+
+[copyright]
+year = 2025
+owner = "Google LLC"

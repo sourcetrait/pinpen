@@ -1,0 +1,13 @@
+name = "qemu-palcode"
+version = "0.0.0+99d9b4dcf27d"
+title = "QEMU PALcode"
+author = "rth7680"
+summary = "QEMU Emulation PALcode"
+
+[license]
+spdx = "GPL-2.0-or-later"
+source = "qemu-palcode.tar:qemu/share/doc/qemu-palcode/COPYING"
+
+[copyright]
+year = 2011
+owner = "Richard Henderson"

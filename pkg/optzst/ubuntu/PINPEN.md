@@ -6,8 +6,9 @@ Third-party projects pinned to one version, each carried in a tar of its own.
 
 - Upstream: QEMU 11.2.0-rc4, https://www.qemu.org, built from its source at
   `v11.2.0-rc4`, commit `20c0565dea3cafee2ac9f1e9e28b4ee2b1df7746`.
-- License: GPL-2.0-only, QEMU's as a whole; the firmware it installs keeps its
-  own licenses, which QEMU's `pc-bios/README` names.
+- License: GPL-2.0-only, QEMU's as a whole; the firmware images it installs from
+  the projects under its `roms/` keep their own licenses, each project's in a
+  tar of its own, as Firmware names them.
 - Libraries: its programs and modules link the system's own libraries, as a
   distribution's QEMU package does; the package's `INSTALL.md` names the
   packages holding them on each distribution it is built for.
@@ -58,6 +59,57 @@ Third-party projects pinned to one version, each carried in a tar of its own.
   `irqchip-sources`, KVM's own count their default, and the platform bus's
   lines placed below the sources, GPL-2.0-or-later, with
   `0002-hw-core-platform-bus-no-lines.patch` LGPL-2.1-or-later.
+- Firmware: QEMU's prebuilt images of the projects under its `roms/`, which it
+  installs in `qemu/share/qemu/`, carried as its source carries them, each
+  project's in a tar of its own under that project's license, built from the
+  commit named:
+  - EDK II, https://github.com/tianocore/edk2, `edk2-stable202608`, commit
+    `2970e5699ba6267f3384ffab20f96647578aebc8`, `edk2-aarch64-vars.fd` from
+    `89910a39dcfd788057caa5d88b7e76e112d187b5`, `edk2-riscv64-vars.fd` from
+    `edc6681206c1a8791981a2f911d2fb8b3d2f5768`, `edk2-loongarch64-vars.fd` from
+    `b158dad150bf02879668f72ce306445250838201`: `qemu-edk2.tar`,
+    BSD-2-Clause-Patent.
+  - Hexagon Hypervisor, https://github.com/qualcomm/hexagon-hypervisor,
+    `update_20260805`, commit `23d5bde4313c1e63ba64dd5d7f542b1055188ef8`:
+    `qemu-hexagon-hypervisor.tar`, BSD-3-Clause.
+  - iPXE, https://github.com/ipxe/ipxe, commit
+    `4bd064de239dab2426b31c9789a1f4d78087dc63`, `pxe-e1000.rom`,
+    `pxe-eepro100.rom`, `pxe-ne2k_pci.rom`, `pxe-pcnet.rom`, `pxe-rtl8139.rom`,
+    and `pxe-virtio.rom` from `7aee315f61aaf1be6d2fff26339f28a1137231a5`:
+    `qemu-ipxe.tar`, GPL-2.0-only.
+  - OpenBIOS, https://github.com/openbios/openbios, commit
+    `e5ac46dd24e6216c36aa80462af25457e7029440`, `QEMU,tcx.bin` from
+    `b95d5338f321498a11937ce52ecce510414d4582`, `QEMU,cgthree.bin` from
+    `888126272f92294b0da45158393f1b862742cf6b`: `qemu-openbios.tar`,
+    GPL-2.0-only.
+  - OpenSBI, https://github.com/riscv-software-src/opensbi, `v1.8.1`, commit
+    `74434f255873d74e56cc50aa762d1caf24c099f8`: `qemu-opensbi.tar`,
+    BSD-2-Clause.
+  - QEMU PALcode, https://github.com/rth7680/qemu-palcode, commit
+    `99d9b4dcf27d7fbcbadab71bdc88ef6531baf6bf`: `qemu-palcode.tar`,
+    GPL-2.0-or-later.
+  - qboot, https://github.com/bonzini/qboot, commit
+    `8ca302e86d685fa05b16e2b208888243da319941`: `qemu-qboot.tar`, GPL-2.0-only.
+  - QemuMacDrivers, https://github.com/ozbenh/QemuMacDrivers, commit
+    `90c488d5f4a407342247b9ea869df1c2d9c8e266`: `qemu-qemumacdrivers.tar`,
+    GPL-2.0-only.
+  - SeaBIOS, https://github.com/coreboot/seabios, `rel-1.17.0`, commit
+    `b52ca86e094d19b58e2304417787e96b940e39c6`: `qemu-seabios.tar`,
+    LGPL-3.0-only.
+  - SeaBIOS-hppa, https://github.com/hdeller/seabios-hppa, `seabios-hppa-v27`,
+    commit `097a423f1b40bd4ead0d41219b59b204ebbdcb54`: `qemu-seabios-hppa.tar`,
+    LGPL-3.0-only.
+  - skiboot, https://github.com/open-power/skiboot, commit
+    `785a5e3070a86e18521e62fe202b87209de30fa2`: `qemu-skiboot.tar`, Apache-2.0.
+  - SLOF, https://gitlab.com/qemu-project/SLOF, `qemu-slof-20260627`, commit
+    `47457c9078a217150aa1634f2657e6804fbde467`: `qemu-slof.tar`, BSD-3-Clause.
+  - U-Boot, https://github.com/u-boot/u-boot, `v2021.07`, commit
+    `840658b093976390e9537724f802281c9c8439f5`: `qemu-u-boot.tar`, GPL-2.0-only.
+  - U-Boot Sam460ex, https://github.com/zbalaton/u-boot-sam460ex, commit
+    `1e5f4a1607cc6713d27ffe48dd9de84e69cfc1c2`: `qemu-u-boot-sam460ex.tar`,
+    GPL-2.0-only.
+  - vbootrom, https://github.com/google/vbootrom, commit
+    `1c8e9510b22c5b0fd7d7753f08042a4bcbd2939d`: `qemu-vbootrom.tar`, Apache-2.0.
 - Deps: rutabaga_gfx's FFI, `librutabaga_gfx_ffi`, for the
   `virtio-gpu-rutabaga` devices, and igvm's `libigvm`, for the `igvm-cfg`
   object, Ubuntu packaging neither: built from source, rutabaga_gfx at

@@ -1,0 +1,13 @@
+name = "u-boot"
+version = "2021.7.0"
+title = "U-Boot"
+author = "u-boot"
+summary = "A boot loader for Embedded boards based on PowerPC, ARM, MIPS"
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-u-boot.tar:qemu/share/doc/u-boot/gpl-2.0.txt"
+
+[copyright]
+year = 2013
+owner = "Wolfgang Denk, DENX Software Engineering"

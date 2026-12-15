@@ -1,0 +1,13 @@
+name = "qboot"
+version = "0.0.0+8ca302e86d68"
+title = "qboot"
+author = "bonzini"
+summary = "A simple x86 firmware that can boot Linux."
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-qboot.tar:qemu/share/doc/qboot/LICENSE"
+
+[copyright]
+year = 2022
+owner = "Paolo Bonzini"

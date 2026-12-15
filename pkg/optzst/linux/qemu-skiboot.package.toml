@@ -1,0 +1,13 @@
+name = "skiboot"
+version = "0.0.0+785a5e3070a8"
+title = "skiboot"
+author = "open-power"
+summary = "Firmware for OpenPower systems."
+
+[license]
+spdx = "Apache-2.0"
+source = "qemu-skiboot.tar:qemu/share/doc/skiboot/LICENCE"
+
+[copyright]
+year = 2019
+owner = "IBM Corp."

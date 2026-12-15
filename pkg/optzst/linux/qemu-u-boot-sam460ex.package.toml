@@ -1,0 +1,13 @@
+name = "u-boot-sam460ex"
+version = "0.0.0+1e5f4a1607cc"
+title = "U-Boot Sam460ex"
+author = "zbalaton"
+summary = "U-Boot for sam460ex emulation in QEMU"
+
+[license]
+spdx = "GPL-2.0-only"
+source = "qemu-u-boot-sam460ex.tar:qemu/share/doc/u-boot-sam460ex/gpl-2.0.txt"
+
+[copyright]
+year = 2009
+owner = "Wolfgang Denk, DENX Software Engineering"

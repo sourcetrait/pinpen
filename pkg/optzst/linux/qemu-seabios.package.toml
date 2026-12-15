@@ -1,0 +1,13 @@
+name = "seabios"
+version = "1.17.0"
+title = "SeaBIOS"
+author = "coreboot"
+summary = "Implements an X86 legacy bios that is built with standard GNU tools"
+
+[license]
+spdx = "LGPL-3.0-only"
+source = "qemu-seabios.tar:qemu/share/doc/seabios/COPYING.LESSER"
+
+[copyright]
+year = 2013
+owner = "Kevin O'Connor"
