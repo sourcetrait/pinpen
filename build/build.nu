@@ -717,9 +717,13 @@ def build-opensbi [installed: path, machine: string, jobs: int]: nothing -> noth
     }
     let tree: path = ($WORK | path join 'opensbi')
     ^cp -a $source $tree
+    # A fresh output directory, O=, outside the copy: a build/ a checkout's
+    # earlier make left in the submodule, ignored by git, holds objects make
+    # keeps whatever FW_OPTIONS says, since it tracks files and not flags.
+    let out: path = ($WORK | path join 'opensbi-build')
     let cross: list<string> = (if $machine == 'riscv64' { [] } else { ['CROSS_COMPILE=riscv64-linux-gnu-'] })
-    ^make '-C' $tree $'-j($jobs)' 'PLATFORM=generic' 'FW_OPTIONS=0x1' ...$cross
-    let image: path = ($tree | path join 'build' 'platform' 'generic' 'firmware' 'fw_dynamic.bin')
+    ^make '-C' $tree $'O=($out)' $'-j($jobs)' 'PLATFORM=generic' 'FW_OPTIONS=0x1' ...$cross
+    let image: path = ($out | path join 'platform' 'generic' 'firmware' 'fw_dynamic.bin')
     ^install -m 0644 $image ($installed | path join 'share' 'qemu' $QUIET_OPENSBI)
     print $'build: OpenSBI ($version) built quiet as share/qemu/($QUIET_OPENSBI)'
 }

@@ -117,8 +117,12 @@ supervisor kernel's TCG line whose UART must carry the kernel's lines alone.
 submodule of Pin Pen's own since a release stages a project's submodules and
 none of theirs, so a repin of QEMU moves it too; `pin/opensbi.ver` names its
 version, which the build holds to `include/sbi/sbi_version.h`'s major and
-minor. `build-opensbi` copies it into the work and builds the generic
-platform's fw_dynamic with `FW_OPTIONS=0x1`, which sets OpenSBI's
+minor. `build-opensbi` copies it into the work and builds, into a fresh
+output directory, `O=`, outside the copy, the generic platform's fw_dynamic
+with `FW_OPTIONS=0x1`: a `build/` that a make in the checkout's submodule
+left, which git ignores, would otherwise come with the copy, and make, which
+tracks files and not flags, would keep its banner-printing objects. The option
+sets OpenSBI's
 no-boot-prints option whatever QEMU's fw_dynamic record passes, natively on
 riscv64 and by `riscv64-linux-gnu-` elsewhere, whose compiler the family's
 package list names. It lands as
