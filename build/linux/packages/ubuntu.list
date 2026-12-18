@@ -10,6 +10,7 @@ cbindgen
 dbus-daemon
 device-tree-compiler
 flex
+gcc-riscv64-linux-gnu
 gettext
 git
 libaio-dev

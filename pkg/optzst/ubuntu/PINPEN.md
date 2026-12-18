@@ -84,7 +84,8 @@ Third-party projects pinned to one version, each carried in a tar of its own.
     GPL-2.0-only.
   - OpenSBI, https://github.com/riscv-software-src/opensbi, `v1.8.1`, commit
     `74434f255873d74e56cc50aa762d1caf24c099f8`: `qemu-opensbi.tar`,
-    BSD-2-Clause.
+    BSD-2-Clause, with `opensbi-riscv64-generic-fw_dynamic-quiet.bin`, which
+    Pin Pen builds from the same commit with its boot prints off.
   - QEMU PALcode, https://github.com/rth7680/qemu-palcode, commit
     `99d9b4dcf27d7fbcbadab71bdc88ef6531baf6bf`: `qemu-palcode.tar`,
     GPL-2.0-or-later.

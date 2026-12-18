@@ -1,5 +1,5 @@
 name = "pinpen"
-version = "0.0.0-1"
+version = "0.0.0-2"
 title = "Pin Pen"
 author = "sourcetrait"
 summary = "Third-party projects pinned to one version, built for each OS and architecture"

@@ -13,3 +13,6 @@
 [submodule "dep/igvm"]
 	path = dep/igvm
 	url = https://github.com/microsoft/igvm.git
+[submodule "pin/opensbi"]
+	path = pin/opensbi
+	url = https://github.com/riscv-software-src/opensbi.git

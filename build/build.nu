@@ -29,8 +29,8 @@ const PREFIX: path = '/opt/pinpen/qemu'
 # The files a build needs in Pin Pen.
 const NEEDED: list<string> = [
     'VERSION' 'LICENSE-AGPL-3.txt' 'DEED-AGPL-3.txt' 'COPYRIGHT.txt'
-    'pin/qemu.ver' 'pin/qemu/configure' 'build/build.nu'
-    'build/linux/Containerfile' 'build/linux/configure/common.list'
+    'pin/qemu.ver' 'pin/qemu/configure' 'pin/opensbi.ver' 'pin/opensbi/Makefile'
+    'build/build.nu' 'build/linux/Containerfile' 'build/linux/configure/common.list'
     'build/linux/firmware/qemu.list'
     'pkg/optzst/linux/PINPEN.md' 'pkg/optzst/linux/package.toml'
     'pkg/optzst/linux/qemu.package.toml' 'pkg/optzst/linux/qemu/COPYRIGHT.txt'
@@ -38,6 +38,28 @@ const NEEDED: list<string> = [
 
 # The tars the build lays out, which package.toml must declare, no more.
 const TARS: list<string> = ['pinpen.tar' 'qemu.tar']
+
+# OpenSBI's quiet image, built from pin/opensbi with its boot prints off,
+# beside QEMU's own images under share/qemu/.
+const QUIET_OPENSBI: string = 'opensbi-riscv64-generic-fw_dynamic-quiet.bin'
+
+# The quiet image's check payload, a supervisor program of twelve
+# instructions, each its four bytes as stored, little-endian: the debug
+# console's write of one byte, Q, then the system reset's shutdown.
+const SBI_PAYLOAD: list<string> = [
+    'B7484244' # lui a7, 0x44424: DBCN, 0x4442434e
+    '9388E834' # addi a7, a7, 0x34e
+    '13082000' # addi a6, zero, 2: sbi_debug_console_write_byte
+    '13051005' # addi a0, zero, 0x51: Q
+    '73000000' # ecall
+    'B7585253' # lui a7, 0x53525: SRST, 0x53525354
+    '93884835' # addi a7, a7, 0x354
+    '13080000' # addi a6, zero, 0: sbi_system_reset
+    '13050000' # addi a0, zero, 0: shutdown
+    '93050000' # addi a1, zero, 0: no reason
+    '73000000' # ecall
+    '6F000000' # jal zero, 0: held should the reset return
+]
 
 # The package's arch for each machine's.
 const ARCHES: record<x86_64: string, aarch64: string, riscv64: string> = {
@@ -207,6 +229,7 @@ export def "main linux build" [
         }
     )
     held-tracing $installed
+    build-opensbi $installed $machine $jobs
     lay-input $qemu $installed $optzst $built $semver $arch $notice
     print $"build: pinpen ($semver)'s input laid out for linux ($arch), QEMU ($version) in it"
 }
@@ -671,6 +694,36 @@ def held-tracing [installed: path]: nothing -> nothing {
     print 'build: SystemTap tracing installed for every system emulator'
 }
 
+# OpenSBI from pin/opensbi, its version held to pin/opensbi.ver's, built for
+# QEMU's virt as the generic platform's fw_dynamic with its boot prints off,
+# FW_OPTIONS=0x1 setting them off whatever QEMU's fw_dynamic record passes,
+# and installed beside QEMU's own images as share/qemu/<QUIET_OPENSBI>:
+# compiled natively on riscv64 and by riscv64-linux-gnu- on every other
+# machine.
+def build-opensbi [installed: path, machine: string, jobs: int]: nothing -> nothing {
+    let source: path = ($SRC | path join 'pin' 'opensbi')
+    let version: string = (one-word ($SRC | path join 'pin' 'opensbi.ver'))
+    let pinned: table<major: string, minor: string> = (
+        $version | parse --regex '^(?<major>[0-9]+)\.(?<minor>[0-9]+)\.[0-9]+$'
+    )
+    if ($pinned | is-empty) {
+        error make {msg: $"pin/opensbi.ver holds no OpenSBI version: '($version)'"}
+    }
+    let header: string = (open --raw ($source | path join 'include' 'sbi' 'sbi_version.h'))
+    let major: string = ($header | parse --regex '#define OPENSBI_VERSION_MAJOR (?<v>[0-9]+)' | get -o 0.v | default '')
+    let minor: string = ($header | parse --regex '#define OPENSBI_VERSION_MINOR (?<v>[0-9]+)' | get -o 0.v | default '')
+    if $major != $pinned.0.major or $minor != $pinned.0.minor {
+        error make {msg: $"pin/opensbi holds OpenSBI ($major).($minor), where pin/opensbi.ver holds ($version): the submodule is not at its gitlink"}
+    }
+    let tree: path = ($WORK | path join 'opensbi')
+    ^cp -a $source $tree
+    let cross: list<string> = (if $machine == 'riscv64' { [] } else { ['CROSS_COMPILE=riscv64-linux-gnu-'] })
+    ^make '-C' $tree $'-j($jobs)' 'PLATFORM=generic' 'FW_OPTIONS=0x1' ...$cross
+    let image: path = ($tree | path join 'build' 'platform' 'generic' 'firmware' 'fw_dynamic.bin')
+    ^install -m 0644 $image ($installed | path join 'share' 'qemu' $QUIET_OPENSBI)
+    print $'build: OpenSBI ($version) built quiet as share/qemu/($QUIET_OPENSBI)'
+}
+
 # The libraries a file links that the loader finds nowhere.
 def missing [file: path]: nothing -> list<string> {
     mut lost: list<string> = []
@@ -1059,7 +1112,8 @@ def lay-dep-tar [
 }
 
 # Each system emulator, tool, and helper answers its version, OpenSBI boots
-# under TCG from the tree's own firmware, and the user-mode emulators, static
+# under TCG from the tree's own firmware, the quiet image runs SBI_PAYLOAD
+# with nothing of its own on the UART, and the user-mode emulators, static
 # and dynamic, run the base's own /bin/true; the failures are the answer.
 def runs-programs [tree: path]: nothing -> list<string> {
     mut failed: list<string> = []
@@ -1087,6 +1141,28 @@ def runs-programs [tree: path]: nothing -> list<string> {
     let said: string = ($boot.stdout + $boot.stderr)
     if not ($said | str contains 'OpenSBI v') {
         $failed = ($failed | append $'OpenSBI did not boot under TCG: ($said | str substring 0..400)')
+    }
+    # The payload writes Q through SBI's debug console and shuts down through
+    # its system reset, so the UART holds Q alone and QEMU exits 0.
+    let payload: path = (mktemp --tmpdir 'pinpen-sbi-XXXXXX')
+    $SBI_PAYLOAD | str join | decode hex | save --force $payload
+    let quiet: record<stdout: string, stderr: string, exit_code: int> = (
+        try {
+            (
+                ^timeout 30 $riscv '-M' 'virt' '-m' '256M'
+                    '-bios' ($tree | path join 'share' 'qemu' $QUIET_OPENSBI)
+                    '-kernel' $payload
+                    '-display' 'none' '-serial' 'stdio' '-monitor' 'none'
+                | complete
+            )
+        } catch {
+            {stdout: '', stderr: 'qemu-system-riscv64 did not start', exit_code: 1}
+        }
+    )
+    rm $payload
+    if $quiet.exit_code != 0 or $quiet.stdout != 'Q' {
+        let quiet_said: string = ($quiet.stdout + $quiet.stderr | str substring 0..400)
+        $failed = ($failed | append $"the quiet OpenSBI's payload exited ($quiet.exit_code) with '($quiet_said)', not Q alone")
     }
     let machine: string = (^uname -m | str trim)
     for emulator in [$'qemu-($machine)' $'qemu-($machine)-static'] {

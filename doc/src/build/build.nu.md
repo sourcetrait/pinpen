@@ -111,6 +111,20 @@ QEMU's gitlink, is checked in under the variant's `<tar>/`, beside its
 source its toml names, which optzst keeps in `package.tar` and lays out
 nowhere.
 
+One image is Pin Pen's own build: OpenSBI with its boot prints off, for a
+supervisor kernel's TCG line whose UART must carry the kernel's lines alone.
+`pin/opensbi` pins OpenSBI at the commit QEMU's `roms/opensbi` records, a
+submodule of Pin Pen's own since a release stages a project's submodules and
+none of theirs, so a repin of QEMU moves it too; `pin/opensbi.ver` names its
+version, which the build holds to `include/sbi/sbi_version.h`'s major and
+minor. `build-opensbi` copies it into the work and builds the generic
+platform's fw_dynamic with `FW_OPTIONS=0x1`, which sets OpenSBI's
+no-boot-prints option whatever QEMU's fw_dynamic record passes, natively on
+riscv64 and by `riscv64-linux-gnu-` elsewhere, whose compiler the family's
+package list names. It lands as
+`share/qemu/opensbi-riscv64-generic-fw_dynamic-quiet.bin`, which
+`qemu-opensbi.list` names, in OpenSBI's tar under OpenSBI's license.
+
 ## The input
 
 The input is laid out as optzst's create reads it, from the variant's files
@@ -161,7 +175,11 @@ the system's packages `INSTALL.md` names, none of QEMU's among them, on the
 tree with every other tar laid over it, as install lays it: `lib/` holds QEMU's
 modules and what the dep tars lay there alone; each program and module finds
 every library it links; each system emulator, tool, and helper answers its
-version; OpenSBI boots under TCG from the tree's own firmware; and the
+version; OpenSBI boots under TCG from the tree's own firmware; the quiet image
+boots `SBI_PAYLOAD`, twelve supervisor instructions written in the script as
+their stored bytes, which write `Q` through SBI's debug console and shut down
+through its system reset, so the UART holds `Q` alone and QEMU exits 0, where
+QEMU's own image prints its banner first; and the
 user-mode emulators, static and dynamic, run the base's own `/bin/true`. QEMU
 loads every module but the block modules, which only a drive's use loads:
 `qemu-system-x86_64` runs its `-display`, `-audiodev`, and `-chardev help` and

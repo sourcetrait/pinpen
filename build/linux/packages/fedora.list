@@ -15,6 +15,7 @@ elfutils-devel
 flex
 fuse3-devel
 gcc
+gcc-riscv64-linux-gnu
 gettext
 git
 glib2-devel
